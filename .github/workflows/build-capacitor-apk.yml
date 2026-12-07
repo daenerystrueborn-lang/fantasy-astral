@@ -85,7 +85,7 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Apply Astral Fantasy launcher icons
+      - name: Apply Astral Fantasy launcher icons & splash screen
         run: |
           set -euo pipefail
           test -f public/pwa-512x512.png
@@ -93,7 +93,13 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq --no-install-recommends imagemagick
           fi
-          IM_CMD="$(command -v magick || command -v convert)"
+          if command -v magick >/dev/null 2>&1; then
+            IM_CMD=(magick)
+            IDENTIFY_CMD=(magick identify)
+          else
+            IM_CMD=(convert)
+            IDENTIFY_CMD=(identify)
+          fi
           SRC_MASKABLE="public/pwa-maskable-512x512.png"
           if [ ! -f "$SRC_MASKABLE" ]; then
             SRC_MASKABLE="public/pwa-512x512.png"
@@ -102,7 +108,7 @@ jobs:
           rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
           rm -f android/app/src/main/res/drawable/ic_launcher_background.xml
 
-          mkdir -p android/app/src/main/res/values
+          mkdir -p android/app/src/main/res/values android/app/src/main/res/values-v31 android/app/src/main/res/drawable-nodpi
           cat > android/app/src/main/res/values/ic_launcher_background.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
@@ -115,13 +121,76 @@ jobs:
             dir="android/app/src/main/res/${folder}"
             mkdir -p "$dir"
             rm -f "$dir"/ic_launcher*.webp
-            "$IM_CMD" public/pwa-512x512.png -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "png32:${dir}/ic_launcher.png"
-            "$IM_CMD" public/pwa-512x512.png -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "png32:${dir}/ic_launcher_round.png"
-            "$IM_CMD" "$SRC_MASKABLE" -resize "${fg_size}x${fg_size}^" -gravity center -extent "${fg_size}x${fg_size}" "png32:${dir}/ic_launcher_foreground.png"
+            "${IM_CMD[@]}" public/pwa-512x512.png -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "png32:${dir}/ic_launcher.png"
+            "${IM_CMD[@]}" public/pwa-512x512.png -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "png32:${dir}/ic_launcher_round.png"
+            "${IM_CMD[@]}" "$SRC_MASKABLE" -resize "${fg_size}x${fg_size}^" -gravity center -extent "${fg_size}x${fg_size}" "png32:${dir}/ic_launcher_foreground.png"
           done
 
+          # Android 12+ SplashScreen animated icon (centered circular icon inside 576x576 safe zone)
+          "${IM_CMD[@]}" public/pwa-512x512.png -resize "384x384^" -gravity center -extent "384x384" -alpha set \
+            \( -size "384x384" xc:none -fill white -draw "circle 192,192 192,2" \) \
+            -compose DstIn -composite \
+            -background none -gravity center -extent "576x576" \
+            "png32:android/app/src/main/res/drawable-nodpi/splash_icon.png"
+
+          # Replace all legacy portrait/landscape/default Capacitor splash.png files with dark Astral Fantasy splash
+          while IFS= read -r splash_file; do
+            dims="$("${IDENTIFY_CMD[@]}" -format '%wx%h' "$splash_file")"
+            w="${dims%x*}"
+            h="${dims#*x}"
+            min_dim=$(( w < h ? w : h ))
+            logo_size=$(( min_dim * 38 / 100 ))
+            half=$(( logo_size / 2 ))
+            "${IM_CMD[@]}" -size "${w}x${h}" "xc:#050507" \
+              \( public/pwa-512x512.png -resize "${logo_size}x${logo_size}^" -gravity center -extent "${logo_size}x${logo_size}" -alpha set \
+                \( -size "${logo_size}x${logo_size}" xc:none -fill white -draw "circle ${half},${half} ${half},2" \) \
+                -compose DstIn -composite \) \
+              -gravity center -composite "png32:${splash_file}"
+          done < <(find android/app/src/main/res -type f -name 'splash.png' | sort)
+
+          cat > android/app/src/main/res/values/styles.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+                  <item name="colorPrimary">#050507</item>
+                  <item name="colorPrimaryDark">#050507</item>
+                  <item name="colorAccent">#F5C84B</item>
+                  <item name="android:windowBackground">#050507</item>
+              </style>
+
+              <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
+                  <item name="windowActionBar">false</item>
+                  <item name="windowNoTitle">true</item>
+                  <item name="android:windowBackground">#050507</item>
+                  <item name="android:statusBarColor">#050507</item>
+                  <item name="android:navigationBarColor">#050507</item>
+              </style>
+
+              <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+                  <item name="windowSplashScreenBackground">#050507</item>
+                  <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+                  <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+                  <item name="android:background">@drawable/splash</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > android/app/src/main/res/values-v31/styles.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+                  <item name="windowSplashScreenBackground">#050507</item>
+                  <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+                  <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+                  <item name="android:windowSplashScreenBackground">#050507</item>
+                  <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+              </style>
+          </resources>
+          EOF
+
           test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
-          echo "Applied Astral Fantasy Android launcher icons successfully."
+          test -s android/app/src/main/res/drawable-nodpi/splash_icon.png
+          echo "Applied Astral Fantasy Android launcher icons & splash screens successfully."
 
       - name: Build & sign Android release APK
         env:
