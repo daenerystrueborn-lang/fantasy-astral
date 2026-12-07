@@ -1,0 +1,173 @@
+name: Build Capacitor Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: 'Deployed server HTTPS URL for /api & /bot-proxy'
+        required: false
+        default: 'https://alien-gambit.onrender.com'
+      app_id:
+        description: 'Android applicationId (e.g. com.astralfantasy.app)'
+        required: false
+        default: 'com.astralfantasy.app'
+
+jobs:
+  build-capacitor-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java 21 (required by Capacitor 8 Android Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Configure Android SDK
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER=$(command -v sdkmanager || true)
+          fi
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null || true
+            if [ ! -d "$SDK_DIR/platforms/android-36" ]; then
+              "$SDKMANAGER" "platforms;android-36"
+            fi
+            if [ ! -d "$SDK_DIR/build-tools/36.0.0" ] && [ ! -d "$SDK_DIR/build-tools/36.1.0" ]; then
+              "$SDKMANAGER" "build-tools;36.0.0"
+            fi
+          fi
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --legacy-peer-deps
+          else
+            npm install --legacy-peer-deps
+          fi
+
+      - name: Build web bundle
+        env:
+          VITE_API_BASE_URL: ${{ github.event.inputs.api_url || vars.APP_URL || 'https://alien-gambit.onrender.com' }}
+        run: npm run build
+
+      - name: Configure Capacitor & generate Android project
+        env:
+          INPUT_APP_ID: ${{ github.event.inputs.app_id }}
+        run: |
+          if [ -n "$INPUT_APP_ID" ]; then
+            INPUT_APP_ID="$INPUT_APP_ID" node -e '
+              const fs = require("fs");
+              const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
+              cfg.appId = process.env.INPUT_APP_ID;
+              fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2) + "\n");
+            '
+          fi
+          rm -rf android
+          npx cap add android
+          npx cap sync android
+
+      - name: Apply Astral Fantasy launcher icons
+        run: |
+          if command -v convert >/dev/null 2>&1; then
+            for pair in "mipmap-mdpi:48" "mipmap-hdpi:72" "mipmap-xhdpi:96" "mipmap-xxhdpi:144" "mipmap-xxxhdpi:192"; do
+              dir="android/app/src/main/res/${pair%%:*}"
+              size="${pair##*:}"
+              fg_size=$((size * 108 / 48))
+              if [ -d "$dir" ]; then
+                convert public/pwa-512x512.png -resize "${size}x${size}" "$dir/ic_launcher.png"
+                convert public/pwa-512x512.png -resize "${size}x${size}" "$dir/ic_launcher_round.png"
+                convert public/pwa-maskable-512x512.png -resize "${fg_size}x${fg_size}" "$dir/ic_launcher_foreground.png"
+              fi
+            done
+          fi
+
+      - name: Build & sign Android release APK
+        env:
+          KEYSTORE_B64: ${{ secrets.CAPACITOR_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.CAPACITOR_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CAPACITOR_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.CAPACITOR_KEY_PASSWORD }}
+          BACKEND_API_URL: ${{ github.event.inputs.api_url || vars.APP_URL || 'https://alien-gambit.onrender.com' }}
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+          chmod +x android/gradlew
+          (cd android && ./gradlew assembleRelease)
+
+          KS_PASS="${KEYSTORE_PASS:-astralfantasy123}"
+          KS_ALIAS="${KEY_ALIAS:-android}"
+          K_PASS="${KEY_PASS:-astralfantasy123}"
+
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android.keystore
+          else
+            keytool -genkeypair -v \
+              -keystore android.keystore \
+              -alias "$KS_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$KS_PASS" \
+              -keypass "$K_PASS" \
+              -dname "CN=Astral Fantasy, OU=Mobile, O=Astral Gaming, L=London, ST=UK, C=GB"
+          fi
+
+          BUILD_TOOLS=""
+          for dir in $(ls -d "$ANDROID_HOME/build-tools"/* | sort -V); do
+            if [ -x "$dir/apksigner" ] && [ -x "$dir/zipalign" ]; then
+              BUILD_TOOLS="$dir"
+            fi
+          done
+          UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          ALIGNED_APK="app-release-aligned.apk"
+          SIGNED_APK="app-release-signed.apk"
+
+          "$BUILD_TOOLS/zipalign" -v -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks android.keystore \
+            --ks-key-alias "$KS_ALIAS" \
+            --ks-pass "pass:$KS_PASS" \
+            --key-pass "pass:$K_PASS" \
+            --out "$SIGNED_APK" \
+            "$ALIGNED_APK"
+          "$BUILD_TOOLS/apksigner" verify "$SIGNED_APK"
+
+          SHA1=$(keytool -list -v -keystore android.keystore -alias "$KS_ALIAS" -storepass "$KS_PASS" | awk '/SHA1:/ {print $2; exit}')
+          SHA256=$(keytool -list -v -keystore android.keystore -alias "$KS_ALIAS" -storepass "$KS_PASS" | awk '/SHA256:/ {print $2; exit}')
+          APP_ID=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("capacitor.config.json","utf8")).appId)')
+          {
+            echo "## Capacitor Android APK Build Complete"
+            echo ""
+            echo "- **APK File:** \`app-release-signed.apk\`"
+            echo "- **Android Package ID:** \`${APP_ID}\`"
+            echo "- **Signing Certificate SHA-1 (for Firebase native Google Sign-In):** \`${SHA1}\`"
+            echo "- **Signing Certificate SHA-256:** \`${SHA256}\`"
+            printf -- "- **Backend API URL:** \`%s\`\n" "$BACKEND_API_URL"
+            echo ""
+            echo "> Add the **SHA-1** above to Firebase Console → Project settings → Your Android app (\`${APP_ID}\`) for in-app Google Sign-In. Set \`CAPACITOR_KEYSTORE_BASE64\` in GitHub Secrets so the SHA-1 stays the same across future builds."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: astral-fantasy-capacitor-apk
+          path: app-release-signed.apk
+          if-no-files-found: error

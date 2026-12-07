@@ -1,0 +1,43 @@
+{
+  "packageId": "com.astralfantasy.twa",
+  "host": "alien-gambit.onrender.com",
+  "name": "Astral Fantasy",
+  "launcherName": "Astral",
+  "display": "standalone",
+  "themeColor": "#050507",
+  "themeColorDark": "#050507",
+  "navigationColor": "#050507",
+  "navigationColorDark": "#050507",
+  "navigationDividerColor": "#2A2620",
+  "navigationDividerColorDark": "#2A2620",
+  "backgroundColor": "#050507",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://alien-gambit.onrender.com/pwa-512x512.png",
+  "maskableIconUrl": "https://alien-gambit.onrender.com/pwa-maskable-512x512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "android"
+  },
+  "appVersionCode": 1,
+  "appVersionName": "1.0.0",
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://alien-gambit.onrender.com/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://ais-pre-mbgo2olbfuhhaojstmt4yn-787328577205.europe-west2.run.app/",
+  "minSdkVersion": 21,
+  "orientation": "default",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "appVersion": "1.0.0"
+}

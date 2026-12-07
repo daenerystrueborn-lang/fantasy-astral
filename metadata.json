@@ -1,0 +1,6 @@
+{
+  "name": "Astral Gaming",
+  "description": "Companion web app and WhatsApp bot command hub for the Astral Gaming RPG universe.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

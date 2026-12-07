@@ -1,0 +1,189 @@
+name: Build Android TWA APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: 'Live HTTPS PWA URL (leave empty to use twa-manifest.json or vars.APP_URL)'
+        required: false
+        default: ''
+      package_id:
+        description: 'Android applicationId (e.g. com.astralfantasy.twa)'
+        required: false
+        default: 'com.astralfantasy.twa'
+
+jobs:
+  build-twa-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java 17 (required by Bubblewrap & Android Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configure Android SDK
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER=$(command -v sdkmanager || true)
+          fi
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null || true
+            if [ ! -d "$SDK_DIR/platforms/android-36" ]; then
+              "$SDKMANAGER" "platforms;android-36"
+            fi
+            if [ ! -d "$SDK_DIR/build-tools/36.1.0" ]; then
+              "$SDKMANAGER" "build-tools;36.1.0"
+            fi
+          fi
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Install Bubblewrap CLI
+        run: npm install -g @bubblewrap/cli
+
+      - name: Configure Bubblewrap JDK & Android SDK paths
+        run: |
+          mkdir -p "$HOME/.bubblewrap"
+          cat > "$HOME/.bubblewrap/config.json" <<EOF
+          {
+            "jdkPath": "${JAVA_HOME}",
+            "androidSdkPath": "${ANDROID_HOME}"
+          }
+          EOF
+
+      - name: Prepare TWA manifest, fallback icon server, & signing keystore
+        env:
+          INPUT_APP_URL: ${{ github.event.inputs.app_url }}
+          VAR_APP_URL: ${{ vars.APP_URL }}
+          INPUT_PKG_ID: ${{ github.event.inputs.package_id }}
+          KEYSTORE_B64: ${{ secrets.TWA_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.TWA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TWA_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.TWA_KEY_PASSWORD }}
+        run: |
+          TARGET_URL="${INPUT_APP_URL:-$VAR_APP_URL}"
+          TARGET_PKG="${INPUT_PKG_ID:-com.astralfantasy.twa}"
+
+          TARGET_URL="$TARGET_URL" TARGET_PKG="$TARGET_PKG" node -e '
+            const fs = require("fs");
+            const manifest = JSON.parse(fs.readFileSync("twa-manifest.json", "utf8"));
+            const rawUrl = process.env.TARGET_URL;
+            const pkg = process.env.TARGET_PKG;
+            if (pkg) manifest.packageId = pkg;
+            if (rawUrl) {
+              const u = new URL(rawUrl);
+              manifest.host = u.host;
+              manifest.fullScopeUrl = `${u.origin}/`;
+              manifest.iconUrl = `${u.origin}/pwa-512x512.png`;
+              manifest.maskableIconUrl = `${u.origin}/pwa-maskable-512x512.png`;
+              manifest.webManifestUrl = `${u.origin}/manifest.webmanifest`;
+            }
+            manifest.appVersionCode = Number(process.env.GITHUB_RUN_NUMBER || 1);
+            fs.writeFileSync("twa-manifest.json", JSON.stringify(manifest, null, 2) + "\n");
+          '
+
+          cp twa-manifest.json twa-manifest.resolved.json
+
+          ICON_URL=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("twa-manifest.json","utf8")).iconUrl)')
+          if ! curl -sf --max-time 8 "$ICON_URL" >/dev/null 2>&1; then
+            echo "Remote icon URL unreachable yet ($ICON_URL); serving local public/ icons for APK packaging."
+            node -e '
+              const http = require("http");
+              const fs = require("fs");
+              const path = require("path");
+              const server = http.createServer((req, res) => {
+                const file = path.join(process.cwd(), "public", req.url.replace(/^\/+/, "").split("?")[0]);
+                if (fs.existsSync(file) && fs.statSync(file).isFile()) {
+                  res.writeHead(200, { "Content-Type": "image/png" });
+                  fs.createReadStream(file).pipe(res);
+                } else {
+                  res.writeHead(404);
+                  res.end();
+                }
+              });
+              server.listen(8787, "127.0.0.1");
+            ' >/tmp/icon-server.log 2>&1 &
+            echo "ICON_SERVER_PID=$!" >> "$GITHUB_ENV"
+            sleep 1
+            node -e '
+              const fs = require("fs");
+              const manifest = JSON.parse(fs.readFileSync("twa-manifest.json", "utf8"));
+              manifest.iconUrl = "http://127.0.0.1:8787/pwa-512x512.png";
+              manifest.maskableIconUrl = "http://127.0.0.1:8787/pwa-maskable-512x512.png";
+              fs.writeFileSync("twa-manifest.json", JSON.stringify(manifest, null, 2) + "\n");
+            '
+          fi
+
+          KS_PASS="${KEYSTORE_PASS:-astralfantasy123}"
+          KS_ALIAS="${KEY_ALIAS:-android}"
+          K_PASS="${KEY_PASS:-astralfantasy123}"
+
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android.keystore
+          else
+            keytool -genkeypair -v \
+              -keystore android.keystore \
+              -alias "$KS_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$KS_PASS" \
+              -keypass "$K_PASS" \
+              -dname "CN=Astral Fantasy, OU=Mobile, O=Astral Gaming, L=London, ST=UK, C=GB"
+          fi
+
+          SHA256=$(keytool -list -v -keystore android.keystore -alias "$KS_ALIAS" -storepass "$KS_PASS" | awk '/SHA256:/ {print $2; exit}')
+          echo "TWA_SHA256=$SHA256" >> "$GITHUB_ENV"
+          echo "KS_ALIAS=$KS_ALIAS" >> "$GITHUB_ENV"
+          echo "BUBBLEWRAP_KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+          echo "BUBBLEWRAP_KEY_PASSWORD=$K_PASS" >> "$GITHUB_ENV"
+
+      - name: Generate Android TWA project & build signed APK
+        run: |
+          yes | bubblewrap update --skipVersionUpgrade
+          bubblewrap build \
+            --signingKeyPath=./android.keystore \
+            --signingKeyAlias="$KS_ALIAS"
+          if [ -n "${ICON_SERVER_PID:-}" ]; then
+            kill "$ICON_SERVER_PID" >/dev/null 2>&1 || true
+          fi
+          mv -f twa-manifest.resolved.json twa-manifest.json
+
+      - name: Write Digital Asset Links summary
+        run: |
+          PKG=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("twa-manifest.json","utf8")).packageId)')
+          HOST=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("twa-manifest.json","utf8")).host)')
+          {
+            echo "## Android TWA APK Build Complete"
+            echo ""
+            echo "- **Live App Host:** \`https://${HOST}\`"
+            echo "- **Android Package ID:** \`${PKG}\`"
+            echo "- **Signing Certificate SHA-256:** \`${TWA_SHA256}\`"
+            echo ""
+            echo "To hide the browser address bar inside the TWA APK, set \`TWA_SHA256_FINGERPRINTS=${TWA_SHA256}\` in your app environment (or update \`public/.well-known/assetlinks.json\`)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload signed APK & AAB artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: astral-fantasy-twa-apk
+          path: |
+            app-release-signed.apk
+            app-release-bundle.aab
+            twa-manifest.json
+          if-no-files-found: warn

@@ -1,0 +1,505 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Public hunter identity metadata stored without private PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public hunter display name.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "astralUid": {
+          "type": "string",
+          "description": "Linked Astral Bot hunter UID.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "photoUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Optional public avatar URL.",
+          "maxLength": 512
+        },
+        "allowPrivateDms": {
+          "type": "boolean",
+          "description": "Whether other players may initiate private DMs with this hunter."
+        },
+        "isProtectedStaff": {
+          "type": "boolean",
+          "description": "True when this account is an Owner or Moderator protected from blocking."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "BlockedUserRecord": {
+      "title": "BlockedUserRecord",
+      "description": "Record of a blocked non-staff player stored under the blocker's user document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Blocked player's Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "astralUid": {
+          "type": "string",
+          "description": "Optional blocked player's Astral Bot UID.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of blocked player at block time.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user was blocked."
+        }
+      },
+      "required": ["uid", "displayName", "createdAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Private player PII strictly isolated from public collections.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email.",
+          "maxLength": 254
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional private contact phone.",
+          "maxLength": 32
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["uid", "updatedAt"]
+    },
+    "ChatDirectoryEntry": {
+      "title": "ChatDirectoryEntry",
+      "description": "Public non-PII mapping from Astral Bot UID to Firebase Chat UID for direct messaging.",
+      "type": "object",
+      "properties": {
+        "astralUid": {
+          "type": "string",
+          "description": "Astral Bot hunter UID.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "firebaseUid": {
+          "type": "string",
+          "description": "Linked Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public hunter name.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "avatarUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Optional public avatar URL.",
+          "maxLength": 512
+        },
+        "allowPrivateDms": {
+          "type": "boolean",
+          "description": "Whether other players may start private DMs with this hunter."
+        },
+        "isProtectedStaff": {
+          "type": "boolean",
+          "description": "True when this account is an Owner or Moderator protected from blocking."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["astralUid", "firebaseUid", "displayName", "updatedAt"]
+    },
+    "PlayerStyleRecord": {
+      "title": "PlayerStyleRecord",
+      "description": "Saved Style Studio theme, nameplate, shape, avatar ornament, status bubble, and tag set.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "profileThemeId": {
+          "type": "string",
+          "enum": ["gold", "crimson", "rose", "emerald", "ocean", "violet", "amber", "sepia"],
+          "description": "Active app colorway theme ID.",
+          "maxLength": 32
+        },
+        "nameStyleId": {
+          "type": "string",
+          "description": "Selected name typography style ID.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "containerShapeId": {
+          "type": "string",
+          "description": "Selected card container shape ID.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "avatarDeco": {
+          "type": "string",
+          "enum": ["flower", "sparkle", "crown", "moon", "gem", "heart"],
+          "description": "Selected avatar ornament ID.",
+          "maxLength": 32
+        },
+        "statusBubble": {
+          "type": "string",
+          "description": "Short player status caption.",
+          "maxLength": 60
+        },
+        "tagSummary": {
+          "type": "string",
+          "description": "Comma-separated selected cosmetic tag IDs.",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "profileThemeId", "nameStyleId", "containerShapeId", "updatedAt"]
+    },
+    "ChatRoom": {
+      "title": "ChatRoom",
+      "description": "Chat channel metadata for global, guild, or direct-message conversations.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique room identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["global", "guild", "dm"],
+          "description": "Channel scope type."
+        },
+        "title": {
+          "type": "string",
+          "description": "Channel display title.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Creator Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guildId": {
+          "type": "string",
+          "description": "Associated guild ID when type is guild.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberAUid": {
+          "type": "string",
+          "description": "First participant Firebase UID for DM rooms.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberBUid": {
+          "type": "string",
+          "description": "Second participant Firebase UID for DM rooms.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["id", "type", "title", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ChatRoomMember": {
+      "title": "ChatRoomMember",
+      "description": "Membership record controlling access to a chat room.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Member Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "member"],
+          "description": "Membership role inside this room."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when member joined."
+        }
+      },
+      "required": ["uid", "role", "joinedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Immutable player chat message stored inside a room subcollection.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique message ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Parent chat room ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomType": {
+          "type": "string",
+          "enum": ["global", "guild", "dm"],
+          "description": "Parent channel type."
+        },
+        "senderUid": {
+          "type": "string",
+          "description": "Author Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderAstralUid": {
+          "type": "string",
+          "description": "Optional author Astral Bot UID.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Author display name at send time.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "senderAvatar": {
+          "type": "string",
+          "format": "uri",
+          "description": "Optional author avatar URL.",
+          "maxLength": 512
+        },
+        "memberAUid": {
+          "type": "string",
+          "description": "First DM participant Firebase UID when roomType is dm.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberBUid": {
+          "type": "string",
+          "description": "Second DM participant Firebase UID when roomType is dm.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "body": {
+          "type": "string",
+          "description": "Formatted chat message content.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "replyToId": {
+          "type": "string",
+          "description": "Optional parent message ID being replied to.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "replyToSender": {
+          "type": "string",
+          "description": "Display name of parent message sender.",
+          "maxLength": 64
+        },
+        "replyToSnippet": {
+          "type": "string",
+          "description": "Truncated snippet of parent message.",
+          "maxLength": 140
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional image URL or server-hosted chat media path.",
+          "maxLength": 512
+        },
+        "moderationFlag": {
+          "type": "string",
+          "enum": ["clean", "sensitive"],
+          "description": "Content moderation classification.",
+          "maxLength": 24
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["id", "roomId", "roomType", "senderUid", "senderName", "body", "createdAt"]
+    },
+    "MessageReaction": {
+      "title": "MessageReaction",
+      "description": "Individual player reaction toggle on a chat message.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Deterministic reaction document ID.",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "description": "Reacting player's Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "emoji": {
+          "type": "string",
+          "description": "Unicode emoji or emote token.",
+          "minLength": 1,
+          "maxLength": 96
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["id", "uid", "emoji", "createdAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Server-managed administrator role lookup document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Admin Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Grant timestamp."
+        }
+      },
+      "required": ["uid", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Public hunter profile documents keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner-only PII subcollection isolated from public user documents."
+    },
+    "/users/{userId}/blocked/{blockedUid}": {
+      "schema": { "$ref": "#/entities/BlockedUserRecord" },
+      "description": "Owner-only subcollection tracking blocked non-staff players."
+    },
+    "/chatProfiles/{astralUid}": {
+      "schema": { "$ref": "#/entities/ChatDirectoryEntry" },
+      "description": "Targeted single-document lookup directory mapping Astral UID to Firebase Chat UID."
+    },
+    "/playerStyles/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerStyleRecord" },
+      "description": "Persisted Style Studio customization records keyed by Firebase Auth UID."
+    },
+    "/chatRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/ChatRoom" },
+      "description": "Chat room metadata documents."
+    },
+    "/chatRooms/{roomId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/ChatRoomMember" },
+      "description": "Subcollection of authorized members per chat room."
+    },
+    "/chatRooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Subcollection of player chat messages per room."
+    },
+    "/chatRooms/{roomId}/messages/{messageId}/reactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/MessageReaction" },
+      "description": "Subcollection of per-user reactions on a chat message."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Protected administrator lookup records."
+    }
+  }
+}
