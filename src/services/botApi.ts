@@ -607,10 +607,8 @@ export async function verifyBotOtp(
   const issuedToken = extractAuthTokenFromPayload(out);
   if (issuedToken) {
     setAuthToken(issuedToken);
-    await saveNativeSessionToken(issuedToken);
-  } else {
-    await flushNativeWebViewCookies();
   }
+  await saveNativeSessionToken(issuedToken);
   const base = cleanBaseUrl(baseUrl);
   return {
     ok: true,
@@ -634,10 +632,8 @@ export async function registerBotAccount(
   const issuedToken = extractAuthTokenFromPayload(out);
   if (issuedToken) {
     setAuthToken(issuedToken);
-    await saveNativeSessionToken(issuedToken);
-  } else {
-    await flushNativeWebViewCookies();
   }
+  await saveNativeSessionToken(issuedToken);
   const base = cleanBaseUrl(baseUrl);
   return {
     ok: true,
@@ -660,7 +656,9 @@ export async function checkBotSession(baseUrl: string): Promise<{
       player?: Record<string, any>;
     }>(base, '/auth/session', { timeoutMs: 22_000 });
     const signedIn = Boolean(out.signedIn);
-    if (!signedIn && sessionToken) {
+    if (signedIn) {
+      void flushNativeWebViewCookies();
+    } else {
       setAuthToken(null);
     }
     return {
@@ -2361,4 +2359,81 @@ export async function uploadChatImageDataUrl(
   }
   return resolveAppApiUrl(data.imageUrl);
 }
+
+export interface ServerChatDirectoryEntry {
+  astralUid: string;
+  firebaseUid: string;
+  displayName: string;
+  avatarUrl?: string;
+  allowPrivateDms: boolean;
+  updatedAt: number;
+}
+
+export async function upsertServerChatDirectory(
+  baseUrl: string,
+  payload: {
+    firebaseUid: string;
+    displayName: string;
+    avatarUrl?: string;
+    allowPrivateDms: boolean;
+  }
+): Promise<void> {
+  try {
+    await ensureNativeSessionRestored();
+    const base = cleanBaseUrl(baseUrl);
+    const targetUrl = resolveAppApiUrl('/api/chat-directory/me');
+    await fetch(targetUrl, {
+      method: 'PUT',
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...buildClientCsrfHeaders(targetUrl, 'PUT'),
+        ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
+        ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // non-fatal if backend is still rolling out /api/chat-directory
+  }
+}
+
+export async function lookupServerChatDirectory(
+  astralUid: string
+): Promise<ServerChatDirectoryEntry | null> {
+  const clean = astralUid.trim();
+  if (!clean || !/^[a-zA-Z0-9_-]{1,64}$/.test(clean)) return null;
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 3500);
+    const res = await fetch(
+      resolveAppApiUrl(`/api/chat-directory/${encodeURIComponent(clean)}`),
+      {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      }
+    );
+    window.clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      entry?: ServerChatDirectoryEntry | null;
+    };
+    if (data?.ok && data.entry && typeof data.entry.firebaseUid === 'string' && data.entry.firebaseUid.trim()) {
+      return {
+        astralUid: String(data.entry.astralUid || clean),
+        firebaseUid: data.entry.firebaseUid.trim(),
+        displayName: String(data.entry.displayName || clean).slice(0, 64),
+        avatarUrl: typeof data.entry.avatarUrl === 'string' ? data.entry.avatarUrl : undefined,
+        allowPrivateDms: data.entry.allowPrivateDms !== false,
+        updatedAt: Number(data.entry.updatedAt) || 0,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 

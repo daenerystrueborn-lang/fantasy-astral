@@ -2,21 +2,29 @@ import React from 'react';
 
 interface LaunchLoaderProps {
   fadingOut: boolean;
+  progress?: number;
+  statusLabel?: string;
 }
 
-export function LaunchLoader({ fadingOut }: LaunchLoaderProps) {
+export function LaunchLoader({
+  fadingOut,
+  progress = 12,
+  statusLabel = 'Loading realm…',
+}: LaunchLoaderProps) {
+  const safeProgress = Math.max(0, Math.min(100, Math.round(progress)));
+
   return (
     <div
       role="status"
       aria-live="polite"
       aria-label="Loading Astral Fantasy"
-      className={`fixed inset-0 z-[120] bg-[var(--bg)] app-ambient-canvas flex flex-col items-center justify-center px-6 transition-opacity duration-[160ms] ease-out ${
+      className={`fixed inset-0 z-[120] bg-[var(--bg)] app-ambient-canvas flex flex-col items-center justify-center px-6 transition-opacity duration-[220ms] ease-out ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
       {/* Subtle engraved golden aura behind the blinking cat */}
       <div
-        className="pointer-events-none absolute w-64 h-64 rounded-full"
+        className="pointer-events-none absolute w-72 h-72 rounded-full"
         style={{
           background:
             'radial-gradient(circle, color-mix(in srgb, var(--gold2) 16%, transparent) 0%, transparent 70%)',
@@ -24,7 +32,7 @@ export function LaunchLoader({ fadingOut }: LaunchLoaderProps) {
         aria-hidden="true"
       />
 
-      <div className="relative flex flex-col items-center gap-3 select-none">
+      <div className="relative flex flex-col items-center gap-3.5 select-none w-full max-w-[240px]">
         {/* Hand-crafted Blinking SVG Cat */}
         <svg
           viewBox="0 0 120 112"
@@ -116,6 +124,33 @@ export function LaunchLoader({ fadingOut }: LaunchLoaderProps) {
         <span className="font-display text-sm font-black tracking-[0.16em] text-[var(--gold-ink)] opacity-95 uppercase">
           Astral Fantasy
         </span>
+
+        {/* Startup preload progress bar */}
+        <div className="w-full pt-1 space-y-2">
+          <div
+            role="progressbar"
+            aria-label="Startup loading progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={safeProgress}
+            className="w-full h-1.5 rounded-full bg-white/[0.08] border border-[var(--gold2)]/25 overflow-hidden"
+          >
+            <div
+              className="h-full rounded-full transition-[width] duration-200 ease-out"
+              style={{
+                width: `${safeProgress}%`,
+                background:
+                  'linear-gradient(90deg, var(--gold3) 0%, var(--gold2) 55%, var(--gold1) 100%)',
+              }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-[11px] font-medium text-[var(--muted)] tracking-[0.03em] px-0.5">
+            <span className="truncate">{statusLabel}</span>
+            <span className="tabular-nums text-[var(--gold-ink)]/90 font-semibold shrink-0 ml-2">
+              {safeProgress}%
+            </span>
+          </div>
+        </div>
       </div>
     </div>
   );

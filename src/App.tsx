@@ -33,19 +33,39 @@ import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButto
 import type { ProfileSubTab } from './components/ProfileView';
 import type { RewardSummaryPayload } from './components/RewardSummaryModal';
 
-const ChatView = lazy(() => import('./components/ChatView').then((m) => ({ default: m.ChatView })));
-const GuildsView = lazy(() => import('./components/GuildsView').then((m) => ({ default: m.GuildsView })));
-const LeaderboardView = lazy(() => import('./components/LeaderboardView').then((m) => ({ default: m.LeaderboardView })));
-const LoginView = lazy(() => import('./components/LoginView').then((m) => ({ default: m.LoginView })));
-const PlayerProfileView = lazy(() => import('./components/PlayerProfileView').then((m) => ({ default: m.PlayerProfileView })));
-const PokemonView = lazy(() => import('./components/PokemonView').then((m) => ({ default: m.PokemonView })));
-const PremiumView = lazy(() => import('./components/PremiumView').then((m) => ({ default: m.PremiumView })));
-const ProfileView = lazy(() => import('./components/ProfileView').then((m) => ({ default: m.ProfileView })));
-const SeasonView = lazy(() => import('./components/SeasonView').then((m) => ({ default: m.SeasonView })));
-const ShopView = lazy(() => import('./components/ShopView').then((m) => ({ default: m.ShopView })));
-const GlobalSearchModal = lazy(() => import('./components/GlobalSearchModal').then((m) => ({ default: m.GlobalSearchModal })));
-const NotificationCenterModal = lazy(() => import('./components/NotificationCenterModal').then((m) => ({ default: m.NotificationCenterModal })));
-const RewardSummaryModal = lazy(() => import('./components/RewardSummaryModal').then((m) => ({ default: m.RewardSummaryModal })));
+const loadChatView = () => import('./components/ChatView').then((m) => ({ default: m.ChatView }));
+const loadGuildsView = () => import('./components/GuildsView').then((m) => ({ default: m.GuildsView }));
+const loadLeaderboardView = () => import('./components/LeaderboardView').then((m) => ({ default: m.LeaderboardView }));
+const loadLoginView = () => import('./components/LoginView').then((m) => ({ default: m.LoginView }));
+const loadPlayerProfileView = () => import('./components/PlayerProfileView').then((m) => ({ default: m.PlayerProfileView }));
+const loadPokemonView = () => import('./components/PokemonView').then((m) => ({ default: m.PokemonView }));
+const loadPremiumView = () => import('./components/PremiumView').then((m) => ({ default: m.PremiumView }));
+const loadProfileView = () => import('./components/ProfileView').then((m) => ({ default: m.ProfileView }));
+const loadSeasonView = () => import('./components/SeasonView').then((m) => ({ default: m.SeasonView }));
+const loadShopView = () => import('./components/ShopView').then((m) => ({ default: m.ShopView }));
+const loadGlobalSearchModal = () => import('./components/GlobalSearchModal').then((m) => ({ default: m.GlobalSearchModal }));
+const loadNotificationCenterModal = () => import('./components/NotificationCenterModal').then((m) => ({ default: m.NotificationCenterModal }));
+const loadRewardSummaryModal = () => import('./components/RewardSummaryModal').then((m) => ({ default: m.RewardSummaryModal }));
+
+const ChatView = lazy(loadChatView);
+const GuildsView = lazy(loadGuildsView);
+const LeaderboardView = lazy(loadLeaderboardView);
+const LoginView = lazy(loadLoginView);
+const PlayerProfileView = lazy(loadPlayerProfileView);
+const PokemonView = lazy(loadPokemonView);
+const PremiumView = lazy(loadPremiumView);
+const ProfileView = lazy(loadProfileView);
+const SeasonView = lazy(loadSeasonView);
+const ShopView = lazy(loadShopView);
+const GlobalSearchModal = lazy(loadGlobalSearchModal);
+const NotificationCenterModal = lazy(loadNotificationCenterModal);
+const RewardSummaryModal = lazy(loadRewardSummaryModal);
+import {
+  CORE_LOCAL_ARTWORK_URLS,
+  collectBootPreloadImageUrls,
+  computeBootProgressPercent,
+  preloadImageAndDecode,
+} from './engine/bootPreload';
 import {
   buildAppRouteUrl,
   getScreenKey,
@@ -284,6 +304,15 @@ export default function App() {
   );
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [loadingWorld, setLoadingWorld] = useState(true);
+  const [initialWorldDone, setInitialWorldDone] = useState(false);
+  const [bootFontsReady, setBootFontsReady] = useState(false);
+  const [bootChunksReady, setBootChunksReady] = useState(false);
+  const [bootImagesReady, setBootImagesReady] = useState(false);
+  const [bootImageCounts, setBootImageCounts] = useState<{ loaded: number; total: number }>({
+    loaded: 0,
+    total: 0,
+  });
+  const bootImagePreloadStartedRef = useRef(false);
   const [minBootElapsed, setMinBootElapsed] = useState(false);
   const [launchFading, setLaunchFading] = useState(false);
   const [launchMounted, setLaunchMounted] = useState(true);
@@ -432,29 +461,181 @@ export default function App() {
   }, [toastMsg]);
 
   useEffect(() => {
-    const minTimer = window.setTimeout(() => setMinBootElapsed(true), 240);
+    let active = true;
+    const minTimer = window.setTimeout(() => {
+      if (active) setMinBootElapsed(true);
+    }, 320);
+
+    // Hard safety cap so slow or offline phones never stay stuck on the splash screen
     const maxTimer = window.setTimeout(() => {
+      if (!active) return;
       setMinBootElapsed(true);
+      setBootFontsReady(true);
+      setBootChunksReady(true);
+      setBootImagesReady(true);
       setLaunchFading(true);
-    }, 1050);
+    }, 9000);
+
+    // Warm typography
+    const fontsReadyPromise =
+      typeof document !== 'undefined' && document.fonts?.ready
+        ? document.fonts.ready.catch(() => undefined)
+        : Promise.resolve();
+    const fontTimeout = window.setTimeout(() => {
+      if (active) setBootFontsReady(true);
+    }, 1800);
+    void fontsReadyPromise.then(() => {
+      window.clearTimeout(fontTimeout);
+      if (active) setBootFontsReady(true);
+    });
+
+    // Immediately warm core local hero art while world API loads
+    for (const heroUrl of CORE_LOCAL_ARTWORK_URLS) {
+      void preloadImageAndDecode(heroUrl, 3200);
+    }
+
+    // Pre-warm all core lazy tab chunks so switching views never flashes blank screens
+    const chunkTimeout = window.setTimeout(() => {
+      if (active) setBootChunksReady(true);
+    }, 3500);
+    void Promise.allSettled([
+      loadShopView(),
+      loadSeasonView(),
+      loadGuildsView(),
+      loadChatView(),
+      loadProfileView(),
+      loadLeaderboardView(),
+      loadPokemonView(),
+      loadLoginView(),
+      loadPlayerProfileView(),
+      loadPremiumView(),
+    ]).then(() => {
+      window.clearTimeout(chunkTimeout);
+      if (active) setBootChunksReady(true);
+      // Warm modal chunks quietly afterwards
+      void Promise.allSettled([
+        loadGlobalSearchModal(),
+        loadNotificationCenterModal(),
+        loadRewardSummaryModal(),
+      ]);
+    });
+
     return () => {
+      active = false;
       window.clearTimeout(minTimer);
       window.clearTimeout(maxTimer);
+      window.clearTimeout(fontTimeout);
+      window.clearTimeout(chunkTimeout);
     };
   }, []);
 
+  // Once the first world payload settles, preload & decode priority artwork behind LaunchLoader
   useEffect(() => {
-    if (!launchMounted) return;
-    if (minBootElapsed && !loadingWorld) {
-      setLaunchFading(true);
+    if (!initialWorldDone || bootImagePreloadStartedRef.current) return;
+    bootImagePreloadStartedRef.current = true;
+    let active = true;
+
+    const urls = collectBootPreloadImageUrls({
+      playerAvatarUrl: stateRef.current.pfpUrl,
+      playerBannerUrl: stateRef.current.bannerUrl,
+      seasonRosterUrls: seasonRoster.map((c) => c.image),
+      characterUrls: characters.map((c) => c.image),
+      shopItemUrls: shopItems.map((i) => i.image),
+      guildUrls: guilds.flatMap((g) => [g.images?.banner, g.images?.pfp, g.image]),
+      leaderboardAvatarUrls: leaderboard.map((l) => l.avatarUrl),
+      maxImages: 36,
+    });
+
+    if (urls.length === 0) {
+      setBootImagesReady(true);
+      return;
     }
-  }, [launchMounted, loadingWorld, minBootElapsed]);
+
+    setBootImageCounts({ loaded: 0, total: urls.length });
+    const safetyTimer = window.setTimeout(() => {
+      if (active) setBootImagesReady(true);
+    }, 5200);
+
+    let cursor = 0;
+    let completed = 0;
+    const concurrency = Math.min(6, urls.length);
+
+    const runWorker = async () => {
+      while (active && cursor < urls.length) {
+        const nextUrl = urls[cursor++];
+        await preloadImageAndDecode(nextUrl, 3200);
+        if (!active) return;
+        completed += 1;
+        setBootImageCounts({ loaded: completed, total: urls.length });
+      }
+    };
+
+    void Promise.all(Array.from({ length: concurrency }, () => runWorker())).then(() => {
+      window.clearTimeout(safetyTimer);
+      if (active) setBootImagesReady(true);
+    });
+
+    return () => {
+      active = false;
+      window.clearTimeout(safetyTimer);
+    };
+  }, [characters, guilds, initialWorldDone, leaderboard, seasonRoster, shopItems]);
+
+  useEffect(() => {
+    if (!launchMounted || launchFading) return;
+    if (
+      minBootElapsed &&
+      initialWorldDone &&
+      bootFontsReady &&
+      bootChunksReady &&
+      bootImagesReady
+    ) {
+      let raf2 = 0;
+      const raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          setLaunchFading(true);
+        });
+      });
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        if (raf2) window.cancelAnimationFrame(raf2);
+      };
+    }
+  }, [
+    bootChunksReady,
+    bootFontsReady,
+    bootImagesReady,
+    initialWorldDone,
+    launchFading,
+    launchMounted,
+    minBootElapsed,
+  ]);
 
   useEffect(() => {
     if (!launchFading || !launchMounted) return;
-    const unmountTimer = window.setTimeout(() => setLaunchMounted(false), 160);
+    const unmountTimer = window.setTimeout(() => setLaunchMounted(false), 230);
     return () => window.clearTimeout(unmountTimer);
   }, [launchFading, launchMounted]);
+
+  const bootProgress = launchFading
+    ? 100
+    : computeBootProgressPercent({
+        worldReady: initialWorldDone,
+        fontsReady: bootFontsReady,
+        chunksReady: bootChunksReady,
+        loadedImages: bootImageCounts.loaded,
+        totalImages: bootImageCounts.total,
+      });
+
+  const bootStatus = launchFading || bootProgress >= 100
+    ? 'Ready'
+    : !initialWorldDone
+      ? 'Connecting to realm…'
+      : !bootChunksReady || !bootFontsReady
+        ? 'Preparing screens…'
+        : bootImageCounts.total > 0 && bootImageCounts.loaded < bootImageCounts.total
+          ? 'Loading artwork…'
+          : 'Finalizing display…';
 
   useEffect(() => {
     floatingNavHiddenRef.current = false;
@@ -773,7 +954,11 @@ export default function App() {
                 createdAtMs: r.updatedAtMs || Date.now(),
                 read: false,
                 avatarUrl: r.otherAvatar,
-                route: { tab: 'chat', chatChannel: 'dm', chatTargetUid: otherUid },
+                route: {
+                  tab: 'chat',
+                  chatChannel: 'dm',
+                  chatTargetUid: r.otherAstralUid || otherUid,
+                },
               })
             );
             if (settingsNow.notificationSound && settingsNow.sfx) {
@@ -1179,6 +1364,7 @@ export default function App() {
       } finally {
         if (seq === syncSeqRef.current) {
           setLoadingWorld(false);
+          setInitialWorldDone(true);
         }
       }
     },
@@ -2286,8 +2472,14 @@ export default function App() {
       {/* Offline Connectivity Banner */}
       <OfflineIndicator />
 
-      {/* Initial Launch Splash Screen — Blinking SVG Cat */}
-      {launchMounted && <LaunchLoader fadingOut={launchFading} />}
+      {/* Initial Launch Splash Screen — Blinking SVG Cat & Preload Progress */}
+      {launchMounted && (
+        <LaunchLoader
+          fadingOut={launchFading}
+          progress={bootProgress}
+          statusLabel={bootStatus}
+        />
+      )}
     </div>
   );
 }

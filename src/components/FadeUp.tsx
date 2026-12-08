@@ -41,7 +41,7 @@ export function FadeUp({
     }
 
     const rect = node.getBoundingClientRect();
-    if (isWithinInitialFold(rect.top, window.innerHeight || 900, 1.12)) {
+    if (isWithinInitialFold(rect.top, window.innerHeight || 900, 1.5)) {
       setVisible(true);
       return;
     }
@@ -58,20 +58,20 @@ export function FadeUp({
         ? new IntersectionObserver(
             (entries, obs) => {
               for (const entry of entries) {
-                if (entry.isIntersecting || entry.boundingClientRect.top <= window.innerHeight) {
+                if (entry.isIntersecting || entry.boundingClientRect.top <= window.innerHeight + 160) {
                   reveal();
                   obs.disconnect();
                   break;
                 }
               }
             },
-            { threshold: 0.04, rootMargin: '0px 0px -12px 0px' }
+            { threshold: 0.01, rootMargin: '0px 0px 160px 0px' }
           )
         : null;
 
     observer?.observe(node);
     // Guarantee content never remains invisible after fast programmatic jumps or initial settle
-    const fallbackTimer = window.setTimeout(reveal, 260 + delayMs);
+    const fallbackTimer = window.setTimeout(reveal, 160 + delayMs);
 
     return () => {
       observer?.disconnect();

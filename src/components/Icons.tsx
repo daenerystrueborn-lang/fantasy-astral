@@ -328,19 +328,25 @@ export function PokemonArtwork({
   name,
   monster,
   className = 'w-24 h-24',
+  eager = false,
 }: {
   dexId?: number;
   name?: string;
   monster?: MonsterEntry;
   className?: string;
+  eager?: boolean;
 }) {
+  const imgRef = React.useRef<HTMLImageElement | null>(null);
+  const [loaded, setLoaded] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
   const resolvedDex = dexId ?? monster?.dexId ?? 25;
   const resolvedName = name ?? monster?.name ?? `Pokemon #${resolvedDex}`;
   const src = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${resolvedDex}.png`;
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     setFailed(false);
+    const el = imgRef.current;
+    setLoaded(Boolean(el && el.complete && el.naturalWidth > 0));
   }, [resolvedDex]);
 
   if (failed && monster) {
@@ -349,12 +355,20 @@ export function PokemonArtwork({
 
   return (
     <img
+      ref={imgRef}
       src={src}
       alt={resolvedName}
       referrerPolicy="no-referrer"
-      loading="lazy"
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+      onLoad={(e) => {
+        if (e.currentTarget.naturalWidth > 0) setLoaded(true);
+        else setFailed(true);
+      }}
       onError={() => setFailed(true)}
-      className={`object-contain select-none ${className}`}
+      className={`object-contain select-none transition-opacity duration-200 ${
+        loaded ? 'opacity-100' : 'opacity-0'
+      } ${className}`}
     />
   );
 }
@@ -546,21 +560,27 @@ export function CharacterPortraitImg({
   src,
   alt,
   className = 'w-full h-full',
+  eager = false,
 }: {
   src: string;
   alt: string;
   className?: string;
+  eager?: boolean;
 }) {
+  const imgRef = React.useRef<HTMLImageElement | null>(null);
+  const [loaded, setLoaded] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     setFailed(false);
+    const el = imgRef.current;
+    setLoaded(Boolean(el && el.complete && el.naturalWidth > 0));
   }, [src]);
 
   if (!src || failed) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-[#0e0d0b] text-[var(--gold-ink)] ${className}`}
+        className={`flex flex-col items-center justify-center bg-[var(--panel2)] text-[var(--gold-ink)] ${className}`}
       >
         <GoldIcon name="sparkle" className="w-8 h-8 opacity-75" />
         <span className="mt-2 text-xs font-bold tracking-wider uppercase opacity-75 px-3 text-center">
@@ -572,12 +592,20 @@ export function CharacterPortraitImg({
 
   return (
     <img
+      ref={imgRef}
       src={src}
       alt={alt}
       referrerPolicy="no-referrer"
-      loading="lazy"
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+      onLoad={(e) => {
+        if (e.currentTarget.naturalWidth > 0) setLoaded(true);
+        else setFailed(true);
+      }}
       onError={() => setFailed(true)}
-      className={`object-cover object-top select-none ${className}`}
+      className={`object-cover object-top select-none bg-[var(--panel2)] transition-opacity duration-200 ${
+        loaded ? 'opacity-100' : 'opacity-0'
+      } ${className}`}
     />
   );
 }
@@ -586,15 +614,21 @@ export function PlayerAvatarImg({
   src,
   name,
   className = 'w-full h-full',
+  eager = false,
 }: {
   src?: string | null;
   name: string;
   className?: string;
+  eager?: boolean;
 }) {
+  const imgRef = React.useRef<HTMLImageElement | null>(null);
+  const [loaded, setLoaded] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     setFailed(false);
+    const el = imgRef.current;
+    setLoaded(Boolean(el && el.complete && el.naturalWidth > 0));
   }, [src]);
 
   if (!src || failed) {
@@ -605,13 +639,20 @@ export function PlayerAvatarImg({
 
   return (
     <img
+      ref={imgRef}
       src={src}
       alt={name}
       referrerPolicy="no-referrer"
-      loading="lazy"
+      loading={eager ? 'eager' : 'lazy'}
       decoding="async"
+      onLoad={(e) => {
+        if (e.currentTarget.naturalWidth > 0) setLoaded(true);
+        else setFailed(true);
+      }}
       onError={() => setFailed(true)}
-      className={`object-cover select-none ${className}`}
+      className={`object-cover select-none bg-[var(--panel2)] transition-opacity duration-150 ${
+        loaded ? 'opacity-100' : 'opacity-0'
+      } ${className}`}
     />
   );
 }
@@ -622,24 +663,34 @@ export function GuildBannerImg({
   alt,
   emoji,
   className = 'w-full h-full',
+  eager = false,
 }: {
   src?: string | null;
   fallbackSrc?: string | null;
   alt: string;
   emoji?: string;
   className?: string;
+  eager?: boolean;
 }) {
   const candidates = React.useMemo(
     () => [src, fallbackSrc].filter((u): u is string => Boolean(u && u.trim())),
     [src, fallbackSrc]
   );
+  const imgRef = React.useRef<HTMLImageElement | null>(null);
   const [idx, setIdx] = React.useState(0);
+  const [loaded, setLoaded] = React.useState(false);
 
   React.useEffect(() => {
     setIdx(0);
   }, [src, fallbackSrc]);
 
   const activeSrc = candidates[idx];
+
+  React.useLayoutEffect(() => {
+    const el = imgRef.current;
+    setLoaded(Boolean(activeSrc && el && el.complete && el.naturalWidth > 0));
+  }, [activeSrc]);
+
   if (!activeSrc) {
     return (
       <div
@@ -660,13 +711,20 @@ export function GuildBannerImg({
 
   return (
     <img
+      ref={imgRef}
       src={activeSrc}
       alt={alt}
       referrerPolicy="no-referrer"
-      loading="lazy"
+      loading={eager ? 'eager' : 'lazy'}
       decoding="async"
+      onLoad={(e) => {
+        if (e.currentTarget.naturalWidth > 0) setLoaded(true);
+        else setIdx((prev) => prev + 1);
+      }}
       onError={() => setIdx((prev) => prev + 1)}
-      className={`object-cover select-none ${className}`}
+      className={`object-cover select-none bg-[var(--panel)] transition-opacity duration-200 ${
+        loaded ? 'opacity-100' : 'opacity-0'
+      } ${className}`}
     />
   );
 }
@@ -677,24 +735,34 @@ export function GuildAvatarImg({
   emoji,
   name,
   className = 'w-full h-full',
+  eager = false,
 }: {
   pfpUrl?: string | null;
   bannerUrl?: string | null;
   emoji?: string;
   name: string;
   className?: string;
+  eager?: boolean;
 }) {
   const candidates = React.useMemo(
     () => [pfpUrl, bannerUrl].filter((u): u is string => Boolean(u && u.trim())),
     [pfpUrl, bannerUrl]
   );
+  const imgRef = React.useRef<HTMLImageElement | null>(null);
   const [idx, setIdx] = React.useState(0);
+  const [loaded, setLoaded] = React.useState(false);
 
   React.useEffect(() => {
     setIdx(0);
   }, [pfpUrl, bannerUrl]);
 
   const activeSrc = candidates[idx];
+
+  React.useLayoutEffect(() => {
+    const el = imgRef.current;
+    setLoaded(Boolean(activeSrc && el && el.complete && el.naturalWidth > 0));
+  }, [activeSrc]);
+
   if (!activeSrc) {
     return (
       <span className="select-none font-extrabold flex items-center justify-center w-full h-full text-sm">
@@ -705,13 +773,20 @@ export function GuildAvatarImg({
 
   return (
     <img
+      ref={imgRef}
       src={activeSrc}
       alt={name}
       referrerPolicy="no-referrer"
-      loading="lazy"
+      loading={eager ? 'eager' : 'lazy'}
       decoding="async"
+      onLoad={(e) => {
+        if (e.currentTarget.naturalWidth > 0) setLoaded(true);
+        else setIdx((prev) => prev + 1);
+      }}
       onError={() => setIdx((prev) => prev + 1)}
-      className={`object-cover select-none ${className}`}
+      className={`object-cover select-none bg-[var(--panel2)] transition-opacity duration-150 ${
+        loaded ? 'opacity-100' : 'opacity-0'
+      } ${className}`}
     />
   );
 }

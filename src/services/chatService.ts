@@ -5,6 +5,7 @@ import {
   doc,
   documentId,
   getDoc,
+  getDocs,
   limitToLast,
   onSnapshot,
   orderBy,
@@ -30,7 +31,74 @@ import {
   isAllowedChatImageUrl,
   moderateChatText,
 } from '../engine/emotes';
+import {
+  resolveFreshestDmCandidate,
+  type DmIdentityCandidate,
+} from '../engine/bootPreload';
+import {
+  lookupServerChatDirectory,
+  upsertServerChatDirectory,
+} from './botApi';
 import { db, handleFirestoreError, OperationType } from './firebaseClient';
+
+interface LiveSenderRecord {
+  firebaseUid: string;
+  displayName?: string;
+  avatarUrl?: string;
+  seenAtMs: number;
+}
+
+const liveAstralToFirebaseUid = new Map<string, LiveSenderRecord>();
+let lastGlobalSenderScanMs = 0;
+
+export function recordLiveChatSender(
+  astralUid: string | undefined | null,
+  firebaseUid: string | undefined | null,
+  meta?: { displayName?: string; avatarUrl?: string; seenAtMs?: number }
+): void {
+  const safeAstral = astralUid ? sanitizeDocId(astralUid, 64) : '';
+  const safeFb = firebaseUid ? sanitizeDocId(firebaseUid, 128) : '';
+  if (!safeAstral || safeAstral === 'unknown' || !safeFb || safeFb === 'unknown') return;
+  const seenAtMs = typeof meta?.seenAtMs === 'number' && Number.isFinite(meta.seenAtMs) ? meta.seenAtMs : Date.now();
+  const prev = liveAstralToFirebaseUid.get(safeAstral);
+  if (prev && prev.seenAtMs > seenAtMs) return;
+  liveAstralToFirebaseUid.set(safeAstral, {
+    firebaseUid: safeFb,
+    displayName: meta?.displayName || prev?.displayName,
+    avatarUrl: meta?.avatarUrl || prev?.avatarUrl,
+    seenAtMs,
+  });
+}
+
+async function refreshGlobalLiveSendersIfNeeded(targetAstralUid: string): Promise<void> {
+  const now = Date.now();
+  if (liveAstralToFirebaseUid.has(targetAstralUid) && now - lastGlobalSenderScanMs < 45_000) {
+    return;
+  }
+  if (now - lastGlobalSenderScanMs < 10_000) return;
+  lastGlobalSenderScanMs = now;
+  try {
+    const q = query(
+      collection(db, 'chatRooms', 'global_realm', 'messages'),
+      where('roomType', '==', 'global'),
+      orderBy(documentId(), 'asc'),
+      limitToLast(80)
+    );
+    const snap = await getDocs(q);
+    snap.forEach((docSnap) => {
+      const d = docSnap.data();
+      if (typeof d.senderAstralUid === 'string' && typeof d.senderUid === 'string') {
+        recordLiveChatSender(d.senderAstralUid, d.senderUid, {
+          displayName: typeof d.senderName === 'string' ? d.senderName : undefined,
+          avatarUrl: typeof d.senderAvatar === 'string' ? d.senderAvatar : undefined,
+          seenAtMs: toMillis(d.createdAt),
+        });
+      }
+    });
+  } catch {
+    // ignore if global chat has not been initialized yet
+  }
+}
 
 export interface FirestoreChatRoom {
   id: string;
@@ -191,6 +259,17 @@ export async function syncFirebasePlayerBootstrap(
   }
 
   if (astralUid) {
+    recordLiveChatSender(astralUid, firebaseUid, {
+      displayName,
+      avatarUrl: photoUrl,
+      seenAtMs: Date.now(),
+    });
+    void upsertServerChatDirectory(player.settings.botApiUrl, {
+      firebaseUid,
+      displayName,
+      ...(photoUrl ? { avatarUrl: photoUrl } : {}),
+      allowPrivateDms,
+    });
     const dirPath = `chatProfiles/${astralUid}`;
     const dirRef = doc(db, 'chatProfiles', astralUid);
     try {
@@ -412,37 +491,109 @@ export async function lookupChatProfileByAstralUid(
 export async function openOrCreateDmRoom(
   myFirebaseUid: string,
   targetAstralUid: string,
-  fallbackName: string
+  fallbackName: string,
+  options?: { preferredFirebaseUid?: string }
 ): Promise<DmOpenResult> {
+  const safeTargetId = sanitizeDocId(targetAstralUid, 128);
   const safeTargetAstralUid = sanitizeDocId(targetAstralUid, 64);
   const dirPath = `chatProfiles/${safeTargetAstralUid}`;
-  let targetFirebaseUid = '';
   let resolvedName = fallbackName.trim().slice(0, 64) || safeTargetAstralUid;
-  let targetAvatar: string | undefined;
-  let targetProtectedStaff = false;
-  let targetAllowsDms = true;
+  let resolvedAstralUid = safeTargetAstralUid;
 
-  try {
-    const dirSnap = await getDoc(doc(db, 'chatProfiles', safeTargetAstralUid));
-    if (!dirSnap.exists()) {
-      return { status: 'target_not_connected', targetName: resolvedName };
+  const candidates: DmIdentityCandidate[] = [];
+  if (options?.preferredFirebaseUid) {
+    const cleanPref = sanitizeDocId(options.preferredFirebaseUid, 128);
+    if (cleanPref && cleanPref !== 'unknown') {
+      candidates.push({
+        source: 'preferred',
+        firebaseUid: cleanPref,
+        updatedAtMs: Date.now(),
+      });
     }
-    const dirData = dirSnap.data();
-    targetFirebaseUid = sanitizeDocId(String(dirData.firebaseUid || ''));
-    if (!targetFirebaseUid || targetFirebaseUid === 'unknown') {
-      return { status: 'target_not_connected', targetName: resolvedName };
-    }
-    if (typeof dirData.displayName === 'string' && dirData.displayName.trim()) {
-      resolvedName = dirData.displayName.trim().slice(0, 64);
-    }
-    if (typeof dirData.avatarUrl === 'string') {
-      targetAvatar = dirData.avatarUrl;
-    }
-    targetAllowsDms = dirData.allowPrivateDms !== false;
-    targetProtectedStaff = Boolean(dirData.isProtectedStaff);
-  } catch (err) {
-    handleFirestoreError(err, OperationType.GET, dirPath);
   }
+
+  const [serverEntry, dirSnap] = await Promise.all([
+    lookupServerChatDirectory(safeTargetAstralUid).catch(() => null),
+    getDoc(doc(db, 'chatProfiles', safeTargetAstralUid)).catch((err) => {
+      handleFirestoreError(err, OperationType.GET, dirPath);
+    }),
+    refreshGlobalLiveSendersIfNeeded(safeTargetAstralUid),
+  ]);
+
+  if (serverEntry) {
+    candidates.push({
+      source: 'server_verified',
+      firebaseUid: sanitizeDocId(serverEntry.firebaseUid, 128),
+      updatedAtMs: serverEntry.updatedAt,
+      displayName: serverEntry.displayName,
+      avatarUrl: serverEntry.avatarUrl,
+      allowPrivateDms: serverEntry.allowPrivateDms,
+    });
+  }
+
+  const liveGlobal = liveAstralToFirebaseUid.get(safeTargetAstralUid);
+  if (liveGlobal) {
+    candidates.push({
+      source: 'global_live',
+      firebaseUid: liveGlobal.firebaseUid,
+      updatedAtMs: liveGlobal.seenAtMs,
+      displayName: liveGlobal.displayName,
+      avatarUrl: liveGlobal.avatarUrl,
+    });
+  }
+
+  if (dirSnap && dirSnap.exists()) {
+    const dirData = dirSnap.data();
+    const fbUid = sanitizeDocId(String(dirData.firebaseUid || ''), 128);
+    if (fbUid && fbUid !== 'unknown') {
+      candidates.push({
+        source: 'firestore_profile',
+        firebaseUid: fbUid,
+        updatedAtMs: toMillis(dirData.updatedAt),
+        displayName: typeof dirData.displayName === 'string' ? dirData.displayName : undefined,
+        avatarUrl: typeof dirData.avatarUrl === 'string' ? dirData.avatarUrl : undefined,
+        allowPrivateDms: dirData.allowPrivateDms !== false,
+        isProtectedStaff: Boolean(dirData.isProtectedStaff),
+      });
+    }
+  }
+
+  // Fallback when targetAstralUid is already a direct Firebase UID (e.g. notification deep link)
+  if (candidates.length === 0 && safeTargetId && safeTargetId !== 'unknown') {
+    try {
+      const directUserSnap = await getDoc(doc(db, 'users', safeTargetId));
+      if (directUserSnap.exists()) {
+        const ud = directUserSnap.data();
+        if (typeof ud.astralUid === 'string' && ud.astralUid.trim()) {
+          resolvedAstralUid = sanitizeDocId(ud.astralUid, 64);
+        }
+        candidates.push({
+          source: 'direct_user',
+          firebaseUid: safeTargetId,
+          updatedAtMs: toMillis(ud.updatedAt),
+          displayName: typeof ud.displayName === 'string' ? ud.displayName : undefined,
+          avatarUrl: typeof ud.photoUrl === 'string' ? ud.photoUrl : undefined,
+          allowPrivateDms: ud.allowPrivateDms !== false,
+          isProtectedStaff: Boolean(ud.isProtectedStaff),
+        });
+      }
+    } catch {
+      // treat as not connected
+    }
+  }
+
+  const resolved = resolveFreshestDmCandidate(candidates);
+  if (!resolved) {
+    return { status: 'target_not_connected', targetName: resolvedName };
+  }
+
+  const targetFirebaseUid = resolved.firebaseUid;
+  if (resolved.displayName) {
+    resolvedName = resolved.displayName.slice(0, 64);
+  }
+  let targetAvatar = resolved.avatarUrl;
+  let targetAllowsDms = resolved.allowPrivateDms;
+  let targetProtectedStaff = resolved.isProtectedStaff;
 
   const cleanMyUid = sanitizeDocId(myFirebaseUid);
   if (cleanMyUid === targetFirebaseUid) {
@@ -502,7 +653,7 @@ export async function openOrCreateDmRoom(
           memberAUid,
           memberBUid,
           otherAvatar: targetAvatar,
-          otherAstralUid: safeTargetAstralUid,
+          otherAstralUid: resolvedAstralUid,
           otherAllowDms: targetAllowsDms,
           otherProtectedStaff: targetProtectedStaff,
           updatedAtMs: toMillis(d.updatedAt),
@@ -550,7 +701,7 @@ export async function openOrCreateDmRoom(
         memberAUid,
         memberBUid,
         otherAvatar: targetAvatar,
-        otherAstralUid: safeTargetAstralUid,
+        otherAstralUid: resolvedAstralUid,
         otherAllowDms: targetAllowsDms,
         otherProtectedStaff: targetProtectedStaff,
         updatedAtMs: Date.now(),
@@ -604,13 +755,22 @@ export function subscribeMyDmRooms(
           if (userSnap.exists()) {
             const d = userSnap.data();
             const dn = typeof d?.displayName === 'string' && d.displayName.trim() ? d.displayName.trim().slice(0, 64) : 'Hunter';
+            const astral = typeof d?.astralUid === 'string' ? d.astralUid : undefined;
+            const photo = typeof d?.photoUrl === 'string' ? d.photoUrl : undefined;
             dmPartnerMetaCache.set(otherUid, {
               name: dn,
-              avatar: typeof d?.photoUrl === 'string' ? d.photoUrl : undefined,
-              astralUid: typeof d?.astralUid === 'string' ? d.astralUid : undefined,
+              avatar: photo,
+              astralUid: astral,
               allowPrivateDms: d?.allowPrivateDms !== false,
               isProtectedStaff: Boolean(d?.isProtectedStaff),
             });
+            if (astral) {
+              recordLiveChatSender(astral, otherUid, {
+                displayName: dn,
+                avatarUrl: photo,
+                seenAtMs: toMillis(d?.updatedAt),
+              });
+            }
             if (active) emit();
           }
         })
@@ -747,14 +907,26 @@ export function subscribeRoomMessages(
       const list: FirestoreChatMessage[] = [];
       snap.forEach((docSnap) => {
         const d = docSnap.data();
+        const senderUid = String(d.senderUid || '');
+        const senderAstralUid = typeof d.senderAstralUid === 'string' ? d.senderAstralUid : undefined;
+        const senderName = String(d.senderName || 'Hunter');
+        const senderAvatar = typeof d.senderAvatar === 'string' ? d.senderAvatar : undefined;
+        const createdAtMs = toMillis(d.createdAt);
+        if (senderAstralUid && senderUid) {
+          recordLiveChatSender(senderAstralUid, senderUid, {
+            displayName: senderName,
+            avatarUrl: senderAvatar,
+            seenAtMs: createdAtMs,
+          });
+        }
         list.push({
           id: docSnap.id,
           roomId: String(d.roomId || room.id),
           roomType: (d.roomType as FirestoreChatMessage['roomType']) || room.type,
-          senderUid: String(d.senderUid || ''),
-          senderAstralUid: typeof d.senderAstralUid === 'string' ? d.senderAstralUid : undefined,
-          senderName: String(d.senderName || 'Hunter'),
-          senderAvatar: typeof d.senderAvatar === 'string' ? d.senderAvatar : undefined,
+          senderUid,
+          senderAstralUid,
+          senderName,
+          senderAvatar,
           memberAUid: typeof d.memberAUid === 'string' ? d.memberAUid : undefined,
           memberBUid: typeof d.memberBUid === 'string' ? d.memberBUid : undefined,
           body: String(d.body || ''),
@@ -763,7 +935,7 @@ export function subscribeRoomMessages(
           replyToSnippet: typeof d.replyToSnippet === 'string' ? d.replyToSnippet : undefined,
           imageUrl: typeof d.imageUrl === 'string' ? d.imageUrl : undefined,
           moderationFlag: d.moderationFlag === 'sensitive' ? 'sensitive' : 'clean',
-          createdAtMs: toMillis(d.createdAt),
+          createdAtMs,
         });
       });
       list.sort((a, b) => a.createdAtMs - b.createdAtMs);

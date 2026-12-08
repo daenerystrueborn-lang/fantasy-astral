@@ -205,6 +205,7 @@ export function HomeView({
                   <CharacterPortraitImg
                     src={char.image}
                     alt={char.name}
+                    eager
                     className="w-full h-full transition-transform duration-500 group-hover:scale-105"
                   />
                 </div>

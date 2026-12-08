@@ -351,6 +351,14 @@ function getStylesDb(): DatabaseSync {
       data_blob BLOB NOT NULL,
       created_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS chat_directory (
+      astral_uid TEXT PRIMARY KEY,
+      firebase_uid TEXT NOT NULL,
+      display_name TEXT NOT NULL,
+      avatar_url TEXT,
+      allow_private_dms INTEGER NOT NULL DEFAULT 1,
+      updated_at INTEGER NOT NULL
+    );
   `);
   for (const colDef of [
     'ALTER TABLE guild_chat_messages ADD COLUMN reply_to_id TEXT',
@@ -905,6 +913,91 @@ async function startServer() {
     deleteStoredPlayerStyle(verified.uid);
     void trySyncStyleWithUpstream(req, 'DELETE', '/api/me/style');
     res.json({ ok: true, uid: verified.uid });
+  });
+
+  app.put('/api/chat-directory/me', express.json({ limit: '8kb' }), async (req, res) => {
+    const verified = await verifyUpstreamPremiumPlayer(req);
+    if (!verified) {
+      res.status(401).json({ ok: false, error: 'Sign in with your Astral account to link chat.' });
+      return;
+    }
+    const firebaseUid = String(req.body?.firebaseUid ?? '').trim();
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(firebaseUid)) {
+      res.status(400).json({ ok: false, error: 'Invalid Firebase chat UID.' });
+      return;
+    }
+    const rawName = typeof req.body?.displayName === 'string' ? req.body.displayName.trim() : '';
+    const displayName = (rawName || verified.name || 'Astral Hunter').slice(0, 64);
+    const rawAvatar = typeof req.body?.avatarUrl === 'string' ? req.body.avatarUrl.trim() : '';
+    const avatarUrl =
+      rawAvatar && !rawAvatar.startsWith('data:') && rawAvatar.length <= 512 && /^(https?:\/\/|\/(?!\/))/.test(rawAvatar)
+        ? rawAvatar
+        : verified.avatarUrl ?? null;
+    const allowPrivateDms = req.body?.allowPrivateDms === false ? 0 : 1;
+    const now = Date.now();
+    const db = getStylesDb();
+    db.prepare(
+      `INSERT INTO chat_directory (astral_uid, firebase_uid, display_name, avatar_url, allow_private_dms, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(astral_uid) DO UPDATE SET
+         firebase_uid = excluded.firebase_uid,
+         display_name = excluded.display_name,
+         avatar_url = excluded.avatar_url,
+         allow_private_dms = excluded.allow_private_dms,
+         updated_at = excluded.updated_at`
+    ).run(verified.uid, firebaseUid, displayName, avatarUrl, allowPrivateDms, now);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      entry: {
+        astralUid: verified.uid,
+        firebaseUid,
+        displayName,
+        avatarUrl,
+        allowPrivateDms: allowPrivateDms === 1,
+        updatedAt: now,
+      },
+    });
+  });
+
+  app.get('/api/chat-directory/:astralUid', (req, res) => {
+    const astralUid = String(req.params.astralUid ?? '').trim();
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(astralUid)) {
+      res.status(400).json({ ok: false, error: 'Invalid player id.' });
+      return;
+    }
+    const db = getStylesDb();
+    const row = db
+      .prepare(
+        `SELECT astral_uid, firebase_uid, display_name, avatar_url, allow_private_dms, updated_at
+         FROM chat_directory WHERE astral_uid = ?`
+      )
+      .get(astralUid) as
+      | {
+          astral_uid: string;
+          firebase_uid: string;
+          display_name: string;
+          avatar_url: string | null;
+          allow_private_dms: number;
+          updated_at: number;
+        }
+      | undefined;
+    res.setHeader('Cache-Control', 'no-store');
+    if (!row) {
+      res.json({ ok: true, entry: null });
+      return;
+    }
+    res.json({
+      ok: true,
+      entry: {
+        astralUid: row.astral_uid,
+        firebaseUid: row.firebase_uid,
+        displayName: row.display_name,
+        avatarUrl: row.avatar_url ?? undefined,
+        allowPrivateDms: row.allow_private_dms !== 0,
+        updatedAt: Number(row.updated_at) || 0,
+      },
+    });
   });
 
   app.get('/api/guild-chat/:guildId', async (req, res) => {

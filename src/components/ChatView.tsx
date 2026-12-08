@@ -336,6 +336,44 @@ export function ChatView({
     [firebaseUser, leaderboard, onChannelUrlChange, onToast, state.uid]
   );
 
+  const selectedDmRoomIdRef = useRef<string>('');
+  const handleSelectDmRoom = useCallback(
+    (room: FirestoreChatRoom) => {
+      selectedDmRoomIdRef.current = room.id;
+      setChannel('dm');
+      setDmStatusNote(null);
+      setRoomError(null);
+      setDmMenuOpen(false);
+      setReplyTarget(null);
+      setActiveDmRoom(room);
+      setDmPendingTarget(
+        room.otherAstralUid
+          ? {
+              uid: room.otherAstralUid,
+              name: room.title,
+              avatarUrl: room.otherAvatar ?? null,
+            }
+          : null
+      );
+      onChannelUrlChange?.('dm', room.otherAstralUid ?? null);
+
+      if (!firebaseUser || !room.otherAstralUid) return;
+      void openOrCreateDmRoom(firebaseUser.uid, room.otherAstralUid, room.title)
+        .then((res) => {
+          if (selectedDmRoomIdRef.current !== room.id) return;
+          if (res.status === 'ready' && res.room && res.room.id !== room.id) {
+            selectedDmRoomIdRef.current = res.room.id;
+            setActiveDmRoom(res.room);
+            setDmStatusNote(`Connected to ${res.room.title}'s newest session.`);
+          }
+        })
+        .catch(() => {
+          // Keep currently opened thread on transient lookup errors
+        });
+    },
+    [firebaseUser, onChannelUrlChange]
+  );
+
   useEffect(() => {
     if (!firebaseUser || channel !== 'dm' || !initialDmTargetUid) {
       if (!initialDmTargetUid || channel !== 'dm') {
@@ -1195,24 +1233,7 @@ export function ChatView({
                     <button
                       key={room.id}
                       type="button"
-                      onClick={() => {
-                        setChannel('dm');
-                        setDmStatusNote(null);
-                        setRoomError(null);
-                        setDmMenuOpen(false);
-                        setReplyTarget(null);
-                        setActiveDmRoom(room);
-                        setDmPendingTarget(
-                          room.otherAstralUid
-                            ? {
-                                uid: room.otherAstralUid,
-                                name: room.title,
-                                avatarUrl: room.otherAvatar ?? null,
-                              }
-                            : null
-                        );
-                        onChannelUrlChange?.('dm', room.otherAstralUid ?? null);
-                      }}
+                      onClick={() => handleSelectDmRoom(room)}
                       className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] font-semibold cursor-pointer transition-colors ${
                         selected
                           ? 'bg-[var(--gold2)]/16 border border-[var(--gold2)]/35 text-[var(--ink)]'
@@ -1943,22 +1964,7 @@ export function ChatView({
                         <button
                           key={room.id}
                           type="button"
-                          onClick={() => {
-                            setDmStatusNote(null);
-                            setRoomError(null);
-                            setDmMenuOpen(false);
-                            setActiveDmRoom(room);
-                            setDmPendingTarget(
-                              room.otherAstralUid
-                                ? {
-                                    uid: room.otherAstralUid,
-                                    name: room.title,
-                                    avatarUrl: room.otherAvatar ?? null,
-                                  }
-                                : null
-                            );
-                            onChannelUrlChange?.('dm', room.otherAstralUid ?? null);
-                          }}
+                          onClick={() => handleSelectDmRoom(room)}
                           className="w-full rounded-2xl bg-[var(--card)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] px-3.5 py-3 flex items-center justify-between gap-3 cursor-pointer transition-colors"
                         >
                           <div className="flex items-center gap-3 min-w-0">

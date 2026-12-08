@@ -86,6 +86,8 @@ jobs:
           npx cap sync android
 
       - name: Configure WhatsApp-style synchronized Android keyboard
+        env:
+          BACKEND_API_URL: ${{ github.event.inputs.api_url || vars.APP_URL || 'https://alien-gambit.onrender.com' }}
         run: |
           set -euo pipefail
           MANIFEST="android/app/src/main/AndroidManifest.xml"
@@ -113,6 +115,21 @@ jobs:
           JAVA_DIR=$(dirname "$MAIN_ACTIVITY")
           PKG_NAME=$(awk '/^package /{gsub(/;/,"",$2); print $2; exit}' "$MAIN_ACTIVITY")
           test -n "$PKG_NAME"
+          DEFAULT_API_ORIGIN=$(node -e '
+            const raw = process.env.BACKEND_API_URL || "https://alien-gambit.onrender.com";
+            try {
+              const u = new URL(raw);
+              if (u.protocol === "https:" || u.protocol === "http:") {
+                process.stdout.write(u.origin);
+                process.exit(0);
+              }
+            } catch {}
+            process.stdout.write("https://alien-gambit.onrender.com");
+          ')
+          DEFAULT_API_HOST=$(node -e '
+            const u = new URL(process.argv[1]);
+            process.stdout.write(u.hostname.toLowerCase());
+          ' "$DEFAULT_API_ORIGIN")
 
           cat > "${JAVA_DIR}/AstralSecureSessionPlugin.java" <<EOF
           package ${PKG_NAME};
@@ -120,6 +137,8 @@ jobs:
           import android.content.Context;
           import android.content.SharedPreferences;
           import android.net.Uri;
+          import android.os.Handler;
+          import android.os.Looper;
           import android.security.keystore.KeyGenParameterSpec;
           import android.security.keystore.KeyProperties;
           import android.util.Base64;
@@ -132,6 +151,13 @@ jobs:
           import com.getcapacitor.annotation.CapacitorPlugin;
           import java.nio.charset.StandardCharsets;
           import java.security.KeyStore;
+          import java.util.ArrayList;
+          import java.util.Arrays;
+          import java.util.HashSet;
+          import java.util.List;
+          import java.util.Locale;
+          import java.util.Set;
+          import java.util.concurrent.atomic.AtomicInteger;
           import javax.crypto.Cipher;
           import javax.crypto.KeyGenerator;
           import javax.crypto.SecretKey;
@@ -145,7 +171,37 @@ jobs:
               private static final String PREFS_NAME = "astral_secure_session_v1";
               private static final String KEY_IV = "iv";
               private static final String KEY_CT = "ct";
+              private static final String KEY_COOKIE_IV = "cookie_iv";
+              private static final String KEY_COOKIE_CT = "cookie_ct";
+              private static final String KEY_COOKIE_ORIGIN = "cookie_origin";
               private static final int GCM_TAG_BITS = 128;
+              private static final long PERSIST_MAX_AGE_SEC = 31536000L;
+              private static final String DEFAULT_API_ORIGIN = "${DEFAULT_API_ORIGIN}";
+              private static final String DEFAULT_API_HOST = "${DEFAULT_API_HOST}";
+              private static final Set<String> AUTH_COOKIE_NAMES = new HashSet<>(Arrays.asList(
+                  "astral_session",
+                  "astral_bearer",
+                  "connect.sid",
+                  "session",
+                  "sid",
+                  "token"
+              ));
+
+              private static String sanitizeAllowedApiOrigin(String raw) {
+                  String candidate = (raw != null && !raw.trim().isEmpty()) ? raw.trim() : DEFAULT_API_ORIGIN;
+                  Uri uri = Uri.parse(candidate);
+                  String scheme = uri != null ? uri.getScheme() : null;
+                  String host = uri != null ? uri.getHost() : null;
+                  if (scheme == null || host == null) return DEFAULT_API_ORIGIN;
+                  String lowerHost = host.toLowerCase(Locale.US);
+                  boolean allowedHost = lowerHost.equals(DEFAULT_API_HOST)
+                      || lowerHost.equals("alien-gambit.onrender.com");
+                  if (!allowedHost || !"https".equalsIgnoreCase(scheme)) {
+                      return DEFAULT_API_ORIGIN;
+                  }
+                  int port = uri.getPort();
+                  return port > 0 ? ("https://" + lowerHost + ":" + port) : ("https://" + lowerHost);
+              }
 
               private void runIfTrustedOrigin(final PluginCall call, final Runnable action) {
                   if (getBridge() == null) {
@@ -168,8 +224,8 @@ jobs:
                   });
               }
 
-              private SharedPreferences getSecurePrefs() {
-                  return getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+              private static SharedPreferences getSecurePrefs(Context ctx) {
+                  return ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
               }
 
               private static SecretKey getOrCreateKey() throws Exception {
@@ -199,105 +255,279 @@ jobs:
                   return keyGenerator.generateKey();
               }
 
-              private static boolean isValidToken(String token) {
-                  if (token == null) return false;
-                  int len = token.length();
-                  if (len < 8 || len > 4096) return false;
+              private static SecretKey getExistingKey() throws Exception {
+                  KeyStore keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER);
+                  keyStore.load(null);
+                  if (!keyStore.containsAlias(KEY_ALIAS)) return null;
+                  KeyStore.Entry entry = keyStore.getEntry(KEY_ALIAS, null);
+                  if (!(entry instanceof KeyStore.SecretKeyEntry)) return null;
+                  return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+              }
+
+              private static String[] encryptString(String plain) throws Exception {
+                  SecretKey key = getOrCreateKey();
+                  Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+                  cipher.init(Cipher.ENCRYPT_MODE, key);
+                  byte[] iv = cipher.getIV();
+                  byte[] ciphertext = cipher.doFinal(plain.getBytes(StandardCharsets.UTF_8));
+                  return new String[] {
+                      Base64.encodeToString(iv, Base64.NO_WRAP),
+                      Base64.encodeToString(ciphertext, Base64.NO_WRAP)
+                  };
+              }
+
+              private static String decryptString(String ivB64, String ctB64) throws Exception {
+                  if (ivB64 == null || ctB64 == null) return null;
+                  SecretKey key = getExistingKey();
+                  if (key == null) return null;
+                  byte[] iv = Base64.decode(ivB64, Base64.NO_WRAP);
+                  byte[] ct = Base64.decode(ctB64, Base64.NO_WRAP);
+                  Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+                  cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
+                  return new String(cipher.doFinal(ct), StandardCharsets.UTF_8);
+              }
+
+              private static boolean isSafeHeaderText(String val, int minLen, int maxLen) {
+                  if (val == null) return false;
+                  int len = val.length();
+                  if (len < minLen || len > maxLen) return false;
                   for (int i = 0; i < len; i++) {
-                      char c = token.charAt(i);
+                      char c = val.charAt(i);
                       if (c == '\r' || c == '\n' || c == '\0') return false;
                   }
                   return true;
               }
 
-              @PluginMethod
-              public void saveToken(final PluginCall call) {
-                  final String rawToken = call.getString("token");
-                  final String token = rawToken != null ? rawToken.trim() : null;
-                  if (!isValidToken(token)) {
-                      call.reject("Invalid token.");
+              private static boolean isValidToken(String token) {
+                  return isSafeHeaderText(token, 8, 4096);
+              }
+
+              private static List<String> extractAuthCookiePairs(String rawCookieHeader) {
+                  List<String> out = new ArrayList<>();
+                  if (rawCookieHeader == null || rawCookieHeader.trim().isEmpty()) return out;
+                  String[] parts = rawCookieHeader.split(";");
+                  for (String part : parts) {
+                      String seg = part.trim();
+                      int eq = seg.indexOf('=');
+                      if (eq <= 0) continue;
+                      String name = seg.substring(0, eq).trim();
+                      String value = seg.substring(eq + 1).trim();
+                      if (value.isEmpty()) continue;
+                      String lowerName = name.toLowerCase(Locale.US);
+                      boolean isAuthCookie = AUTH_COOKIE_NAMES.contains(lowerName)
+                          || lowerName.startsWith("astral_");
+                      if (!isAuthCookie) continue;
+                      String pair = name + "=" + value;
+                      if (isSafeHeaderText(pair, 4, 4096)) {
+                          out.add(pair);
+                      }
+                  }
+                  return out;
+              }
+
+              private static void applyPersistentCookies(
+                  final String origin,
+                  final List<String> pairs,
+                  final Runnable onDone
+              ) {
+                  final CookieManager cm = CookieManager.getInstance();
+                  cm.setAcceptCookie(true);
+                  if (pairs == null || pairs.isEmpty()) {
+                      cm.flush();
+                      if (onDone != null) onDone.run();
                       return;
                   }
+                  final AtomicInteger remaining = new AtomicInteger(pairs.size());
+                  for (String pair : pairs) {
+                      String persistent = pair
+                          + "; Path=/; Max-Age=" + PERSIST_MAX_AGE_SEC
+                          + "; Secure; HttpOnly; SameSite=None";
+                      cm.setCookie(origin, persistent, ignored -> {
+                          if (remaining.decrementAndGet() == 0) {
+                              cm.flush();
+                              if (onDone != null) onDone.run();
+                          }
+                      });
+                  }
+              }
+
+              /**
+               * Captures any active auth cookies from WebView CookieManager inside native Java
+               * (never exposed to JS), re-stamps them with a 1-year Max-Age, encrypts them with
+               * Android Keystore AES-256-GCM, and commits synchronously to private SharedPreferences.
+               */
+              public static boolean snapshotAuthCookiesSync(Context ctx, String rawOrigin) {
+                  if (ctx == null) return false;
+                  String origin = sanitizeAllowedApiOrigin(rawOrigin);
+                  try {
+                      CookieManager cm = CookieManager.getInstance();
+                      String raw = cm.getCookie(origin);
+                      List<String> pairs = extractAuthCookiePairs(raw);
+                      if (pairs.isEmpty()) {
+                          cm.flush();
+                          return false;
+                      }
+                      StringBuilder joined = new StringBuilder();
+                      for (int i = 0; i < pairs.size(); i++) {
+                          if (i > 0) joined.append("; ");
+                          joined.append(pairs.get(i));
+                      }
+                      String[] enc = encryptString(joined.toString());
+                      boolean committed = getSecurePrefs(ctx)
+                          .edit()
+                          .putString(KEY_COOKIE_ORIGIN, origin)
+                          .putString(KEY_COOKIE_IV, enc[0])
+                          .putString(KEY_COOKIE_CT, enc[1])
+                          .commit();
+                      applyPersistentCookies(origin, pairs, null);
+                      return committed;
+                  } catch (Exception ex) {
+                      return false;
+                  }
+              }
+
+              /**
+               * Pre-warms CookieManager on cold start from the encrypted Android Keystore backup.
+               */
+              public static void restoreSavedCookiesAsync(Context ctx, String rawOrigin, final Runnable onDone) {
+                  if (ctx == null) {
+                      if (onDone != null) onDone.run();
+                      return;
+                  }
+                  try {
+                      SharedPreferences prefs = getSecurePrefs(ctx);
+                      String ivB64 = prefs.getString(KEY_COOKIE_IV, null);
+                      String ctB64 = prefs.getString(KEY_COOKIE_CT, null);
+                      String savedOrigin = sanitizeAllowedApiOrigin(
+                          rawOrigin != null ? rawOrigin : prefs.getString(KEY_COOKIE_ORIGIN, DEFAULT_API_ORIGIN)
+                      );
+                      if (ivB64 == null || ctB64 == null) {
+                          if (onDone != null) onDone.run();
+                          return;
+                      }
+                      String decrypted = decryptString(ivB64, ctB64);
+                      List<String> pairs = extractAuthCookiePairs(decrypted);
+                      if (pairs.isEmpty()) {
+                          prefs.edit().remove(KEY_COOKIE_IV).remove(KEY_COOKIE_CT).commit();
+                          if (onDone != null) onDone.run();
+                          return;
+                      }
+                      applyPersistentCookies(savedOrigin, pairs, onDone);
+                  } catch (Exception ex) {
+                      getSecurePrefs(ctx).edit().remove(KEY_COOKIE_IV).remove(KEY_COOKIE_CT).commit();
+                      if (onDone != null) onDone.run();
+                  }
+              }
+
+              @PluginMethod
+              public void saveSession(final PluginCall call) {
+                  final String rawToken = call.getString("token");
+                  final String token = rawToken != null ? rawToken.trim() : null;
+                  final String apiOrigin = sanitizeAllowedApiOrigin(call.getString("apiOrigin"));
                   runIfTrustedOrigin(call, () -> {
-                      JSObject out = new JSObject();
+                      boolean savedToken = false;
+                      if (isValidToken(token)) {
+                          try {
+                              String[] enc = encryptString(token);
+                              savedToken = getSecurePrefs(getContext())
+                                  .edit()
+                                  .putString(KEY_IV, enc[0])
+                                  .putString(KEY_CT, enc[1])
+                                  .commit();
+                          } catch (Exception ex) {
+                              getSecurePrefs(getContext()).edit().remove(KEY_IV).remove(KEY_CT).commit();
+                          }
+                      }
+                      final boolean finalSavedToken = savedToken;
+                      boolean savedCookiesNow = snapshotAuthCookiesSync(getContext(), apiOrigin);
+                      if (savedCookiesNow) {
+                          JSObject out = new JSObject();
+                          out.put("savedToken", finalSavedToken);
+                          out.put("savedCookies", true);
+                          call.resolve(out);
+                          return;
+                      }
+                      // Chromium commits Set-Cookie response headers asynchronously; retry once after 140ms.
+                      new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                          boolean retrySaved = snapshotAuthCookiesSync(getContext(), apiOrigin);
+                          JSObject out = new JSObject();
+                          out.put("savedToken", finalSavedToken);
+                          out.put("savedCookies", retrySaved);
+                          call.resolve(out);
+                      }, 140);
+                  });
+              }
+
+              @PluginMethod
+              public void restoreSession(final PluginCall call) {
+                  final String apiOrigin = sanitizeAllowedApiOrigin(call.getString("apiOrigin"));
+                  runIfTrustedOrigin(call, () -> {
+                      String restoredToken = null;
                       try {
-                          SecretKey key = getOrCreateKey();
-                          Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-                          cipher.init(Cipher.ENCRYPT_MODE, key);
-                          byte[] iv = cipher.getIV();
-                          byte[] ciphertext = cipher.doFinal(token.getBytes(StandardCharsets.UTF_8));
-                          boolean committed = getSecurePrefs()
-                              .edit()
-                              .putString(KEY_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
-                              .putString(KEY_CT, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
-                              .commit();
-                          CookieManager.getInstance().flush();
-                          out.put("saved", committed);
-                          call.resolve(out);
+                          SharedPreferences prefs = getSecurePrefs(getContext());
+                          String plain = decryptString(
+                              prefs.getString(KEY_IV, null),
+                              prefs.getString(KEY_CT, null)
+                          );
+                          if (isValidToken(plain)) {
+                              restoredToken = plain;
+                          }
                       } catch (Exception ex) {
-                          getSecurePrefs().edit().clear().commit();
-                          out.put("saved", false);
+                          getSecurePrefs(getContext()).edit().remove(KEY_IV).remove(KEY_CT).commit();
+                      }
+                      final String finalToken = restoredToken;
+                      final boolean hadSavedCookie =
+                          getSecurePrefs(getContext()).getString(KEY_COOKIE_CT, null) != null;
+                      restoreSavedCookiesAsync(getContext(), apiOrigin, () -> {
+                          JSObject out = new JSObject();
+                          out.put("token", finalToken != null ? finalToken : JSObject.NULL);
+                          out.put("restoredCookies", hadSavedCookie);
                           call.resolve(out);
+                      });
+                  });
+              }
+
+              @PluginMethod
+              public void clearSession(final PluginCall call) {
+                  final String apiOrigin = sanitizeAllowedApiOrigin(call.getString("apiOrigin"));
+                  runIfTrustedOrigin(call, () -> {
+                      getSecurePrefs(getContext()).edit().clear().commit();
+                      final CookieManager cm = CookieManager.getInstance();
+                      final String[] names = new String[] { "astral_session", "astral_bearer" };
+                      final AtomicInteger remaining = new AtomicInteger(names.length);
+                      for (String name : names) {
+                          String expired = name
+                              + "=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; HttpOnly; SameSite=None";
+                          cm.setCookie(apiOrigin, expired, ignored -> {
+                              if (remaining.decrementAndGet() == 0) {
+                                  cm.flush();
+                                  call.resolve();
+                              }
+                          });
                       }
                   });
+              }
+
+              @PluginMethod
+              public void saveToken(final PluginCall call) {
+                  saveSession(call);
               }
 
               @PluginMethod
               public void getToken(final PluginCall call) {
-                  runIfTrustedOrigin(call, () -> {
-                      JSObject out = new JSObject();
-                      try {
-                          SharedPreferences prefs = getSecurePrefs();
-                          String ivB64 = prefs.getString(KEY_IV, null);
-                          String ctB64 = prefs.getString(KEY_CT, null);
-                          if (ivB64 == null || ctB64 == null) {
-                              out.put("token", JSObject.NULL);
-                              call.resolve(out);
-                              return;
-                          }
-                          KeyStore keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER);
-                          keyStore.load(null);
-                          if (!keyStore.containsAlias(KEY_ALIAS)) {
-                              prefs.edit().clear().commit();
-                              out.put("token", JSObject.NULL);
-                              call.resolve(out);
-                              return;
-                          }
-                          KeyStore.Entry entry = keyStore.getEntry(KEY_ALIAS, null);
-                          if (!(entry instanceof KeyStore.SecretKeyEntry)) {
-                              prefs.edit().clear().commit();
-                              out.put("token", JSObject.NULL);
-                              call.resolve(out);
-                              return;
-                          }
-                          SecretKey key = ((KeyStore.SecretKeyEntry) entry).getSecretKey();
-                          byte[] iv = Base64.decode(ivB64, Base64.NO_WRAP);
-                          byte[] ct = Base64.decode(ctB64, Base64.NO_WRAP);
-                          Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-                          cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
-                          String plain = new String(cipher.doFinal(ct), StandardCharsets.UTF_8);
-                          out.put("token", isValidToken(plain) ? plain : JSObject.NULL);
-                          call.resolve(out);
-                      } catch (Exception ex) {
-                          getSecurePrefs().edit().clear().commit();
-                          out.put("token", JSObject.NULL);
-                          call.resolve(out);
-                      }
-                  });
+                  restoreSession(call);
               }
 
               @PluginMethod
               public void clearToken(final PluginCall call) {
-                  runIfTrustedOrigin(call, () -> {
-                      getSecurePrefs().edit().clear().commit();
-                      CookieManager.getInstance().flush();
-                      call.resolve();
-                  });
+                  clearSession(call);
               }
 
               @PluginMethod
               public void flushCookies(final PluginCall call) {
+                  final String apiOrigin = sanitizeAllowedApiOrigin(call.getString("apiOrigin"));
                   runIfTrustedOrigin(call, () -> {
+                      snapshotAuthCookiesSync(getContext(), apiOrigin);
                       CookieManager.getInstance().flush();
                       call.resolve();
                   });
@@ -329,6 +559,7 @@ jobs:
                   if (getBridge() != null && getBridge().getWebView() != null) {
                       cookieManager.setAcceptThirdPartyCookies(getBridge().getWebView(), true);
                   }
+                  AstralSecureSessionPlugin.restoreSavedCookiesAsync(getApplicationContext(), null, null);
 
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                       final View decorView = getWindow().getDecorView();
@@ -423,24 +654,27 @@ jobs:
 
               @Override
               public void onPause() {
+                  AstralSecureSessionPlugin.snapshotAuthCookiesSync(getApplicationContext(), null);
                   super.onPause();
                   CookieManager.getInstance().flush();
               }
 
               @Override
               public void onStop() {
+                  AstralSecureSessionPlugin.snapshotAuthCookiesSync(getApplicationContext(), null);
                   super.onStop();
                   CookieManager.getInstance().flush();
               }
 
               @Override
               public void onDestroy() {
+                  AstralSecureSessionPlugin.snapshotAuthCookiesSync(getApplicationContext(), null);
                   CookieManager.getInstance().flush();
                   super.onDestroy();
               }
           }
           EOF
-          echo "Configured adjustResize, IME animation, persistent CookieManager, and AstralSecureSessionPlugin on ${MAIN_ACTIVITY} (${PKG_NAME})."
+          echo "Configured adjustResize, IME animation, persistent CookieManager, and AstralSecureSessionPlugin (${DEFAULT_API_ORIGIN}) on ${MAIN_ACTIVITY} (${PKG_NAME})."
 
       - name: Apply Astral Fantasy launcher icons & splash screen
         run: |
