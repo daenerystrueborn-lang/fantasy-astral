@@ -802,6 +802,7 @@ async function startServer() {
       );
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
       if (req.method === 'OPTIONS') {
+        res.setHeader('Access-Control-Max-Age', '600');
         res.status(204).end();
         return;
       }

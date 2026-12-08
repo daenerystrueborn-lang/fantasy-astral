@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   BEARER_COOKIE_NAME,
   buildClearBearerCookie,
+  buildClientCsrfHeaders,
   buildPersistentBearerCookie,
+  CSRF_HEADER_NAME,
   CSRF_HEADER_VALUE,
   extractUpstreamAuthFromRequest,
   hardenUpstreamSetCookie,
@@ -12,7 +14,7 @@ import {
   PERSISTENT_SESSION_MAX_AGE_SEC,
   resolveSessionSyncAction,
   serializeCachedProfileSnapshot,
-} from './sessionPersistence';
+} from './sessionPersistence.ts';
 
 test('buildPersistentBearerCookie emits long-lived HttpOnly cookie for HTTPS cross-origin and HTTP dev', () => {
   const httpsCookie = buildPersistentBearerCookie('tok_abc123456789', true);
@@ -175,4 +177,39 @@ test('cached profile snapshot stores only safe display fields and rejects unsafe
   assert.equal(parsed.pfpUrl, null);
   assert.equal(parsed.bannerUrl, 'https://example.com/banner.png');
   assert.equal(parseCachedProfileSnapshot('not-json'), null);
+});
+
+test('buildClientCsrfHeaders omits header on GETs and cross-origin Capacitor calls, sets it on same-origin writes', () => {
+  assert.deepEqual(
+    buildClientCsrfHeaders('/bot-proxy/api/guilds', 'GET', 'https://alien-gambit.onrender.com'),
+    {}
+  );
+  assert.deepEqual(
+    buildClientCsrfHeaders(
+      'https://alien-gambit.onrender.com/bot-proxy/api/guilds',
+      'GET',
+      'https://localhost'
+    ),
+    {}
+  );
+  assert.deepEqual(
+    buildClientCsrfHeaders('/bot-proxy/api/auth/logout', 'POST', 'https://alien-gambit.onrender.com'),
+    { [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE }
+  );
+  assert.deepEqual(
+    buildClientCsrfHeaders(
+      'https://alien-gambit.onrender.com/bot-proxy/api/auth/logout',
+      'POST',
+      'https://alien-gambit.onrender.com'
+    ),
+    { [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE }
+  );
+  assert.deepEqual(
+    buildClientCsrfHeaders(
+      'https://alien-gambit.onrender.com/bot-proxy/api/auth/logout',
+      'POST',
+      'https://localhost'
+    ),
+    {}
+  );
 });

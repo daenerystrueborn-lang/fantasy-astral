@@ -1,4 +1,4 @@
-import { normalizeAllowedOrigin } from './apiBase';
+import { normalizeAllowedOrigin } from './apiBase.ts';
 
 export const BEARER_COOKIE_NAME = 'astral_bearer';
 export const PERSISTENT_SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 365; // 1 year
@@ -184,6 +184,38 @@ export function hardenUpstreamSetCookie(
   }
 
   return [nameValue, ...attrs].join('; ');
+}
+
+export function buildClientCsrfHeaders(
+  requestUrl: string,
+  method: string,
+  currentOrigin?: string | null
+): Record<string, string> {
+  const upper = String(method || 'GET').toUpperCase();
+  if (upper === 'GET' || upper === 'HEAD' || upper === 'OPTIONS') {
+    return {};
+  }
+  const trimmedUrl = String(requestUrl || '').trim();
+  if (!trimmedUrl.startsWith('http://') && !trimmedUrl.startsWith('https://')) {
+    return { [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE };
+  }
+  const baseOrigin =
+    typeof currentOrigin === 'string' && currentOrigin.trim()
+      ? currentOrigin.trim()
+      : typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : '';
+  if (!baseOrigin) {
+    return {};
+  }
+  try {
+    if (new URL(trimmedUrl).origin === new URL(baseOrigin).origin) {
+      return { [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE };
+    }
+  } catch {
+    return {};
+  }
+  return {};
 }
 
 export function isCookieCsrfRequestAllowed(opts: {

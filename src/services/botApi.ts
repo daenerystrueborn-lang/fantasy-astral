@@ -29,8 +29,7 @@ import {
 } from '../data/goldStylePack';
 import { resolveAppApiUrl } from '../engine/apiBase';
 import {
-  CSRF_HEADER_NAME,
-  CSRF_HEADER_VALUE,
+  buildClientCsrfHeaders,
   type SessionProbeStatus,
 } from '../engine/sessionPersistence';
 import {
@@ -174,14 +173,15 @@ async function executeNetworkRequest<T>(
     const timer = window.setTimeout(() => controller.abort(), options.timeoutMs ?? 12_000);
 
     let res: Response;
+    const targetUrl = resolveAppApiUrl(`/bot-proxy/api${normalizedPath}`);
     try {
-      res = await fetch(resolveAppApiUrl(`/bot-proxy/api${normalizedPath}`), {
+      res = await fetch(targetUrl, {
         method,
         credentials: 'include',
         signal: controller.signal,
         headers: {
           Accept: 'application/json',
-          [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+          ...buildClientCsrfHeaders(targetUrl, method),
           ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
           ...(options.body !== undefined || mutating ? { 'Content-Type': 'application/json' } : {}),
           ...(idempKey ? { 'Idempotency-Key': idempKey } : {}),
@@ -1949,13 +1949,14 @@ export async function saveMyPlayerStyle(
 ): Promise<{ uid: string; style: PlayerCosmetics }> {
   const base = cleanBaseUrl(baseUrl);
   const cleanStyle = sanitizePlayerCosmetics(style);
-  const res = await fetch(resolveAppApiUrl('/api/player-styles/me'), {
+  const targetUrl = resolveAppApiUrl('/api/player-styles/me');
+  const res = await fetch(targetUrl, {
     method: 'PUT',
     credentials: 'include',
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
-      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+      ...buildClientCsrfHeaders(targetUrl, 'PUT'),
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
       ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
     },
@@ -1981,12 +1982,13 @@ export async function saveMyPlayerStyle(
 
 export async function resetMyPlayerStyle(baseUrl: string): Promise<{ uid: string }> {
   const base = cleanBaseUrl(baseUrl);
-  const res = await fetch(resolveAppApiUrl('/api/player-styles/me'), {
+  const targetUrl = resolveAppApiUrl('/api/player-styles/me');
+  const res = await fetch(targetUrl, {
     method: 'DELETE',
     credentials: 'include',
     headers: {
       Accept: 'application/json',
-      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+      ...buildClientCsrfHeaders(targetUrl, 'DELETE'),
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
       ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
     },
@@ -2057,13 +2059,14 @@ export async function postGuildChatMessage(
   reply?: { replyToId?: string; replyToSender?: string; replyToSnippet?: string }
 ): Promise<GuildChatMessage> {
   const base = cleanBaseUrl(baseUrl);
-  const res = await fetch(resolveAppApiUrl(`/api/guild-chat/${encodeURIComponent(guildId)}`), {
+  const targetUrl = resolveAppApiUrl(`/api/guild-chat/${encodeURIComponent(guildId)}`);
+  const res = await fetch(targetUrl, {
     method: 'POST',
     credentials: 'include',
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
-      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+      ...buildClientCsrfHeaders(targetUrl, 'POST'),
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
       ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
     },
@@ -2095,19 +2098,19 @@ export async function deleteGuildChatMessage(
   messageId: string
 ): Promise<void> {
   const base = cleanBaseUrl(baseUrl);
-  const res = await fetch(
-    resolveAppApiUrl(`/api/guild-chat/${encodeURIComponent(guildId)}/${encodeURIComponent(messageId)}`),
-    {
-      method: 'DELETE',
-      credentials: 'include',
-      headers: {
-        Accept: 'application/json',
-        [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
-        ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
-        ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
-      },
-    }
+  const targetUrl = resolveAppApiUrl(
+    `/api/guild-chat/${encodeURIComponent(guildId)}/${encodeURIComponent(messageId)}`
   );
+  const res = await fetch(targetUrl, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: {
+      Accept: 'application/json',
+      ...buildClientCsrfHeaders(targetUrl, 'DELETE'),
+      ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
+      ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+    },
+  });
   const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
   if (res.status === 401) {
     setAuthToken(null);
@@ -2155,13 +2158,14 @@ export async function createGuildBoardPost(
   }
 ): Promise<GuildBoardPost> {
   const base = cleanBaseUrl(baseUrl);
-  const res = await fetch(resolveAppApiUrl(`/api/guild-board/${encodeURIComponent(guildId)}`), {
+  const targetUrl = resolveAppApiUrl(`/api/guild-board/${encodeURIComponent(guildId)}`);
+  const res = await fetch(targetUrl, {
     method: 'POST',
     credentials: 'include',
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
-      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+      ...buildClientCsrfHeaders(targetUrl, 'POST'),
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
       ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
     },
@@ -2188,19 +2192,19 @@ export async function deleteGuildBoardPost(
   postId: string
 ): Promise<void> {
   const base = cleanBaseUrl(baseUrl);
-  const res = await fetch(
-    resolveAppApiUrl(`/api/guild-board/${encodeURIComponent(guildId)}/${encodeURIComponent(postId)}`),
-    {
-      method: 'DELETE',
-      credentials: 'include',
-      headers: {
-        Accept: 'application/json',
-        [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
-        ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
-        ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
-      },
-    }
+  const targetUrl = resolveAppApiUrl(
+    `/api/guild-board/${encodeURIComponent(guildId)}/${encodeURIComponent(postId)}`
   );
+  const res = await fetch(targetUrl, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: {
+      Accept: 'application/json',
+      ...buildClientCsrfHeaders(targetUrl, 'DELETE'),
+      ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
+      ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+    },
+  });
   const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
   if (res.status === 401) {
     setAuthToken(null);
@@ -2233,13 +2237,14 @@ export async function transferAdventureChestItem(
   qty = 1
 ): Promise<InventoryStack[]> {
   const base = cleanBaseUrl(baseUrl);
-  const res = await fetch(resolveAppApiUrl('/api/adventure-box/transfer'), {
+  const targetUrl = resolveAppApiUrl('/api/adventure-box/transfer');
+  const res = await fetch(targetUrl, {
     method: 'POST',
     credentials: 'include',
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
-      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+      ...buildClientCsrfHeaders(targetUrl, 'POST'),
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
       ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
     },
@@ -2266,13 +2271,14 @@ export async function uploadChatImageDataUrl(
   firebaseUid?: string
 ): Promise<string> {
   const base = cleanBaseUrl(baseUrl);
-  const res = await fetch(resolveAppApiUrl('/api/chat-images'), {
+  const targetUrl = resolveAppApiUrl('/api/chat-images');
+  const res = await fetch(targetUrl, {
     method: 'POST',
     credentials: 'include',
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
-      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+      ...buildClientCsrfHeaders(targetUrl, 'POST'),
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
       ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
       ...(firebaseUid ? { 'X-Firebase-Uid': firebaseUid } : {}),
