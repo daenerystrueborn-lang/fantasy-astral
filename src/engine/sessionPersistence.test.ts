@@ -7,6 +7,7 @@ import {
   buildPersistentBearerCookie,
   CSRF_HEADER_NAME,
   CSRF_HEADER_VALUE,
+  extractAuthTokenFromPayload,
   extractUpstreamAuthFromRequest,
   hardenUpstreamSetCookie,
   isCookieCsrfRequestAllowed,
@@ -212,4 +213,13 @@ test('buildClientCsrfHeaders omits header on GETs and cross-origin Capacitor cal
     ),
     {}
   );
+});
+
+test('extractAuthTokenFromPayload reads token/sessionToken/accessToken and rejects malformed values', () => {
+  assert.equal(extractAuthTokenFromPayload({ token: 'tok_abcdef123456' }), 'tok_abcdef123456');
+  assert.equal(extractAuthTokenFromPayload({ sessionToken: 'sess_1234567890' }), 'sess_1234567890');
+  assert.equal(extractAuthTokenFromPayload({ accessToken: 'acc_9876543210' }), 'acc_9876543210');
+  assert.equal(extractAuthTokenFromPayload({ token: 'short' }), null);
+  assert.equal(extractAuthTokenFromPayload({ token: 'bad\r\ninjection123' }), null);
+  assert.equal(extractAuthTokenFromPayload(null), null);
 });

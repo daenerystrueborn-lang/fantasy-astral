@@ -26,10 +26,10 @@ import {
   buildClearBearerCookie,
   buildPersistentBearerCookie,
   CSRF_HEADER_NAME,
+  extractAuthTokenFromPayload,
   extractUpstreamAuthFromRequest,
   hardenUpstreamSetCookie,
   isCookieCsrfRequestAllowed,
-  isValidBearerTokenValue,
   parseCookieHeader,
 } from './src/engine/sessionPersistence.ts';
 import { buildAssetLinksPayload } from './src/engine/twa.ts';
@@ -230,9 +230,10 @@ async function handleBotProxy(req: Request, res: Response) {
       buf.length > 0
     ) {
       try {
-        const parsed = JSON.parse(buf.toString('utf8')) as { token?: unknown };
-        if (isValidBearerTokenValue(parsed?.token)) {
-          outCookies.push(buildPersistentBearerCookie(parsed.token, isSecure));
+        const parsed = JSON.parse(buf.toString('utf8')) as unknown;
+        const issuedToken = extractAuthTokenFromPayload(parsed);
+        if (issuedToken) {
+          outCookies.push(buildPersistentBearerCookie(issuedToken, isSecure));
         }
       } catch {
         // leave response body untouched if not valid JSON

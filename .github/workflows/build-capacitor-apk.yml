@@ -110,8 +110,200 @@ jobs:
 
           MAIN_ACTIVITY=$(find android/app/src/main/java -type f -name "MainActivity.java" | head -n 1)
           test -n "$MAIN_ACTIVITY"
+          JAVA_DIR=$(dirname "$MAIN_ACTIVITY")
           PKG_NAME=$(awk '/^package /{gsub(/;/,"",$2); print $2; exit}' "$MAIN_ACTIVITY")
           test -n "$PKG_NAME"
+
+          cat > "${JAVA_DIR}/AstralSecureSessionPlugin.java" <<EOF
+          package ${PKG_NAME};
+
+          import android.content.Context;
+          import android.content.SharedPreferences;
+          import android.net.Uri;
+          import android.security.keystore.KeyGenParameterSpec;
+          import android.security.keystore.KeyProperties;
+          import android.util.Base64;
+          import android.webkit.CookieManager;
+          import android.webkit.WebView;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.nio.charset.StandardCharsets;
+          import java.security.KeyStore;
+          import javax.crypto.Cipher;
+          import javax.crypto.KeyGenerator;
+          import javax.crypto.SecretKey;
+          import javax.crypto.spec.GCMParameterSpec;
+
+          @CapacitorPlugin(name = "AstralSecureSession")
+          public class AstralSecureSessionPlugin extends Plugin {
+              private static final String KEYSTORE_PROVIDER = "AndroidKeyStore";
+              private static final String KEY_ALIAS = "astral_fantasy_session_aes_gcm_v1";
+              private static final String TRANSFORMATION = "AES/GCM/NoPadding";
+              private static final String PREFS_NAME = "astral_secure_session_v1";
+              private static final String KEY_IV = "iv";
+              private static final String KEY_CT = "ct";
+              private static final int GCM_TAG_BITS = 128;
+
+              private void runIfTrustedOrigin(final PluginCall call, final Runnable action) {
+                  if (getBridge() == null) {
+                      call.reject("Bridge unavailable.");
+                      return;
+                  }
+                  getBridge().executeOnMainThread(() -> {
+                      WebView webView = getBridge().getWebView();
+                      String url = webView != null ? webView.getUrl() : null;
+                      Uri uri = url != null ? Uri.parse(url) : null;
+                      String scheme = uri != null ? uri.getScheme() : null;
+                      String host = uri != null ? uri.getHost() : null;
+                      boolean trusted = ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
+                          && "localhost".equalsIgnoreCase(host);
+                      if (!trusted) {
+                          call.reject("Untrusted origin.");
+                          return;
+                      }
+                      action.run();
+                  });
+              }
+
+              private SharedPreferences getSecurePrefs() {
+                  return getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+              }
+
+              private static SecretKey getOrCreateKey() throws Exception {
+                  KeyStore keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER);
+                  keyStore.load(null);
+                  if (keyStore.containsAlias(KEY_ALIAS)) {
+                      KeyStore.Entry entry = keyStore.getEntry(KEY_ALIAS, null);
+                      if (entry instanceof KeyStore.SecretKeyEntry) {
+                          return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+                      }
+                      keyStore.deleteEntry(KEY_ALIAS);
+                  }
+                  KeyGenerator keyGenerator = KeyGenerator.getInstance(
+                      KeyProperties.KEY_ALGORITHM_AES,
+                      KEYSTORE_PROVIDER
+                  );
+                  KeyGenParameterSpec spec = new KeyGenParameterSpec.Builder(
+                      KEY_ALIAS,
+                      KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT
+                  )
+                      .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                      .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                      .setKeySize(256)
+                      .setRandomizedEncryptionRequired(true)
+                      .build();
+                  keyGenerator.init(spec);
+                  return keyGenerator.generateKey();
+              }
+
+              private static boolean isValidToken(String token) {
+                  if (token == null) return false;
+                  int len = token.length();
+                  if (len < 8 || len > 4096) return false;
+                  for (int i = 0; i < len; i++) {
+                      char c = token.charAt(i);
+                      if (c == '\r' || c == '\n' || c == '\0') return false;
+                  }
+                  return true;
+              }
+
+              @PluginMethod
+              public void saveToken(final PluginCall call) {
+                  final String rawToken = call.getString("token");
+                  final String token = rawToken != null ? rawToken.trim() : null;
+                  if (!isValidToken(token)) {
+                      call.reject("Invalid token.");
+                      return;
+                  }
+                  runIfTrustedOrigin(call, () -> {
+                      JSObject out = new JSObject();
+                      try {
+                          SecretKey key = getOrCreateKey();
+                          Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+                          cipher.init(Cipher.ENCRYPT_MODE, key);
+                          byte[] iv = cipher.getIV();
+                          byte[] ciphertext = cipher.doFinal(token.getBytes(StandardCharsets.UTF_8));
+                          boolean committed = getSecurePrefs()
+                              .edit()
+                              .putString(KEY_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
+                              .putString(KEY_CT, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+                              .commit();
+                          CookieManager.getInstance().flush();
+                          out.put("saved", committed);
+                          call.resolve(out);
+                      } catch (Exception ex) {
+                          getSecurePrefs().edit().clear().commit();
+                          out.put("saved", false);
+                          call.resolve(out);
+                      }
+                  });
+              }
+
+              @PluginMethod
+              public void getToken(final PluginCall call) {
+                  runIfTrustedOrigin(call, () -> {
+                      JSObject out = new JSObject();
+                      try {
+                          SharedPreferences prefs = getSecurePrefs();
+                          String ivB64 = prefs.getString(KEY_IV, null);
+                          String ctB64 = prefs.getString(KEY_CT, null);
+                          if (ivB64 == null || ctB64 == null) {
+                              out.put("token", JSObject.NULL);
+                              call.resolve(out);
+                              return;
+                          }
+                          KeyStore keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER);
+                          keyStore.load(null);
+                          if (!keyStore.containsAlias(KEY_ALIAS)) {
+                              prefs.edit().clear().commit();
+                              out.put("token", JSObject.NULL);
+                              call.resolve(out);
+                              return;
+                          }
+                          KeyStore.Entry entry = keyStore.getEntry(KEY_ALIAS, null);
+                          if (!(entry instanceof KeyStore.SecretKeyEntry)) {
+                              prefs.edit().clear().commit();
+                              out.put("token", JSObject.NULL);
+                              call.resolve(out);
+                              return;
+                          }
+                          SecretKey key = ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+                          byte[] iv = Base64.decode(ivB64, Base64.NO_WRAP);
+                          byte[] ct = Base64.decode(ctB64, Base64.NO_WRAP);
+                          Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+                          cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
+                          String plain = new String(cipher.doFinal(ct), StandardCharsets.UTF_8);
+                          out.put("token", isValidToken(plain) ? plain : JSObject.NULL);
+                          call.resolve(out);
+                      } catch (Exception ex) {
+                          getSecurePrefs().edit().clear().commit();
+                          out.put("token", JSObject.NULL);
+                          call.resolve(out);
+                      }
+                  });
+              }
+
+              @PluginMethod
+              public void clearToken(final PluginCall call) {
+                  runIfTrustedOrigin(call, () -> {
+                      getSecurePrefs().edit().clear().commit();
+                      CookieManager.getInstance().flush();
+                      call.resolve();
+                  });
+              }
+
+              @PluginMethod
+              public void flushCookies(final PluginCall call) {
+                  runIfTrustedOrigin(call, () -> {
+                      CookieManager.getInstance().flush();
+                      call.resolve();
+                  });
+              }
+          }
+          EOF
 
           cat > "$MAIN_ACTIVITY" <<EOF
           package ${PKG_NAME};
@@ -129,10 +321,11 @@ jobs:
           public class MainActivity extends BridgeActivity {
               @Override
               protected void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-
                   CookieManager cookieManager = CookieManager.getInstance();
                   cookieManager.setAcceptCookie(true);
+                  registerPlugin(AstralSecureSessionPlugin.class);
+                  super.onCreate(savedInstanceState);
+
                   if (getBridge() != null && getBridge().getWebView() != null) {
                       cookieManager.setAcceptThirdPartyCookies(getBridge().getWebView(), true);
                   }
@@ -239,9 +432,15 @@ jobs:
                   super.onStop();
                   CookieManager.getInstance().flush();
               }
+
+              @Override
+              public void onDestroy() {
+                  CookieManager.getInstance().flush();
+                  super.onDestroy();
+              }
           }
           EOF
-          echo "Configured adjustResize, IME animation, and persistent CookieManager on ${MAIN_ACTIVITY} (${PKG_NAME})."
+          echo "Configured adjustResize, IME animation, persistent CookieManager, and AstralSecureSessionPlugin on ${MAIN_ACTIVITY} (${PKG_NAME})."
 
       - name: Apply Astral Fantasy launcher icons & splash screen
         run: |

@@ -30,8 +30,15 @@ import {
 import { resolveAppApiUrl } from '../engine/apiBase';
 import {
   buildClientCsrfHeaders,
+  extractAuthTokenFromPayload,
   type SessionProbeStatus,
 } from '../engine/sessionPersistence';
+import {
+  clearNativeSessionToken,
+  flushNativeWebViewCookies,
+  loadNativeSessionToken,
+  saveNativeSessionToken,
+} from './nativeSession';
 import {
   cleanServerText,
   isSafeImageUrl,
@@ -84,17 +91,49 @@ export interface LiveBotSyncResult {
 }
 
 let sessionToken: string | null = null;
+let tokenGeneration = 0;
+let nativeRestoreDone = false;
+let nativeRestorePromise: Promise<void> | null = null;
 
 export function getAuthToken(): string | null {
   return sessionToken;
 }
 
-export function setAuthToken(next: string | null): void {
+export function setAuthToken(
+  next: string | null,
+  options?: { skipNativeClear?: boolean }
+): void {
+  tokenGeneration += 1;
+  nativeRestoreDone = true;
   sessionToken = next ? String(next) : null;
+  if (!sessionToken && !options?.skipNativeClear) {
+    void clearNativeSessionToken();
+  }
 }
 
 export function hasAuthToken(): boolean {
   return Boolean(sessionToken);
+}
+
+export async function ensureNativeSessionRestored(): Promise<void> {
+  if (nativeRestoreDone || sessionToken) {
+    nativeRestoreDone = true;
+    return;
+  }
+  if (!nativeRestorePromise) {
+    const startGen = tokenGeneration;
+    nativeRestorePromise = loadNativeSessionToken()
+      .then((restored) => {
+        if (startGen === tokenGeneration && !sessionToken && restored) {
+          sessionToken = restored;
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        nativeRestoreDone = true;
+      });
+  }
+  await nativeRestorePromise;
 }
 
 function cleanBaseUrl(baseUrl?: string): string {
@@ -167,6 +206,10 @@ async function executeNetworkRequest<T>(
   const mutating = !['GET', 'HEAD'].includes(method);
   const idempKey = mutating ? (options.idempotencyKey ?? newIdempotencyKey()) : undefined;
   const maxAttempts = !mutating ? 2 : 1;
+
+  if (options.auth !== false) {
+    await ensureNativeSessionRestored();
+  }
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const controller = new AbortController();
@@ -561,8 +604,12 @@ export async function verifyBotOtp(
     auth: false,
     body,
   });
-  if (out.token) {
-    setAuthToken(out.token);
+  const issuedToken = extractAuthTokenFromPayload(out);
+  if (issuedToken) {
+    setAuthToken(issuedToken);
+    await saveNativeSessionToken(issuedToken);
+  } else {
+    await flushNativeWebViewCookies();
   }
   const base = cleanBaseUrl(baseUrl);
   return {
@@ -576,14 +623,21 @@ export async function registerBotAccount(
   baseUrl: string,
   payload: { name: string; classId: string; raceId: string }
 ): Promise<{ ok: boolean; playerPatch?: Partial<PlayerState> }> {
-  const out = await apiRequest<{ ok: boolean; player?: Record<string, any> }>(
-    baseUrl,
-    '/auth/register',
-    {
-      method: 'POST',
-      body: payload,
-    }
-  );
+  const out = await apiRequest<{
+    ok: boolean;
+    token?: string;
+    player?: Record<string, any>;
+  }>(baseUrl, '/auth/register', {
+    method: 'POST',
+    body: payload,
+  });
+  const issuedToken = extractAuthTokenFromPayload(out);
+  if (issuedToken) {
+    setAuthToken(issuedToken);
+    await saveNativeSessionToken(issuedToken);
+  } else {
+    await flushNativeWebViewCookies();
+  }
   const base = cleanBaseUrl(baseUrl);
   return {
     ok: true,
@@ -598,6 +652,7 @@ export async function checkBotSession(baseUrl: string): Promise<{
   playerPatch?: Partial<PlayerState>;
 }> {
   const base = cleanBaseUrl(baseUrl);
+  await ensureNativeSessionRestored();
   try {
     const out = await apiRequest<{
       signedIn?: boolean;
@@ -635,7 +690,8 @@ export async function logoutBotSession(baseUrl: string): Promise<void> {
   try {
     await apiRequest(baseUrl, '/auth/logout', { method: 'POST', body: {} });
   } finally {
-    setAuthToken(null);
+    setAuthToken(null, { skipNativeClear: true });
+    await clearNativeSessionToken();
     invalidateBotWorldCache();
   }
 }
@@ -1947,6 +2003,7 @@ export async function saveMyPlayerStyle(
   baseUrl: string,
   style: PlayerCosmetics
 ): Promise<{ uid: string; style: PlayerCosmetics }> {
+  await ensureNativeSessionRestored();
   const base = cleanBaseUrl(baseUrl);
   const cleanStyle = sanitizePlayerCosmetics(style);
   const targetUrl = resolveAppApiUrl('/api/player-styles/me');
@@ -1981,6 +2038,7 @@ export async function saveMyPlayerStyle(
 }
 
 export async function resetMyPlayerStyle(baseUrl: string): Promise<{ uid: string }> {
+  await ensureNativeSessionRestored();
   const base = cleanBaseUrl(baseUrl);
   const targetUrl = resolveAppApiUrl('/api/player-styles/me');
   const res = await fetch(targetUrl, {
@@ -2025,6 +2083,7 @@ export async function fetchGuildChatMessages(
   guildId: string,
   afterTs = 0
 ): Promise<GuildChatMessage[]> {
+  await ensureNativeSessionRestored();
   const base = cleanBaseUrl(baseUrl);
   const qs = afterTs > 0 ? `?after=${encodeURIComponent(String(afterTs))}` : '';
   const res = await fetch(
@@ -2058,6 +2117,7 @@ export async function postGuildChatMessage(
   body: string,
   reply?: { replyToId?: string; replyToSender?: string; replyToSnippet?: string }
 ): Promise<GuildChatMessage> {
+  await ensureNativeSessionRestored();
   const base = cleanBaseUrl(baseUrl);
   const targetUrl = resolveAppApiUrl(`/api/guild-chat/${encodeURIComponent(guildId)}`);
   const res = await fetch(targetUrl, {
@@ -2097,6 +2157,7 @@ export async function deleteGuildChatMessage(
   guildId: string,
   messageId: string
 ): Promise<void> {
+  await ensureNativeSessionRestored();
   const base = cleanBaseUrl(baseUrl);
   const targetUrl = resolveAppApiUrl(
     `/api/guild-chat/${encodeURIComponent(guildId)}/${encodeURIComponent(messageId)}`
@@ -2157,6 +2218,7 @@ export async function createGuildBoardPost(
     imageUrl?: string;
   }
 ): Promise<GuildBoardPost> {
+  await ensureNativeSessionRestored();
   const base = cleanBaseUrl(baseUrl);
   const targetUrl = resolveAppApiUrl(`/api/guild-board/${encodeURIComponent(guildId)}`);
   const res = await fetch(targetUrl, {
@@ -2191,6 +2253,7 @@ export async function deleteGuildBoardPost(
   guildId: string,
   postId: string
 ): Promise<void> {
+  await ensureNativeSessionRestored();
   const base = cleanBaseUrl(baseUrl);
   const targetUrl = resolveAppApiUrl(
     `/api/guild-board/${encodeURIComponent(guildId)}/${encodeURIComponent(postId)}`
@@ -2216,6 +2279,7 @@ export async function deleteGuildBoardPost(
 }
 
 export async function fetchAdventureChest(baseUrl: string): Promise<InventoryStack[]> {
+  await ensureNativeSessionRestored();
   const base = cleanBaseUrl(baseUrl);
   const res = await fetch(resolveAppApiUrl('/api/adventure-box'), {
     credentials: 'include',
@@ -2236,6 +2300,7 @@ export async function transferAdventureChestItem(
   item: InventoryStack,
   qty = 1
 ): Promise<InventoryStack[]> {
+  await ensureNativeSessionRestored();
   const base = cleanBaseUrl(baseUrl);
   const targetUrl = resolveAppApiUrl('/api/adventure-box/transfer');
   const res = await fetch(targetUrl, {
@@ -2270,6 +2335,7 @@ export async function uploadChatImageDataUrl(
   dataUrl: string,
   firebaseUid?: string
 ): Promise<string> {
+  await ensureNativeSessionRestored();
   const base = cleanBaseUrl(baseUrl);
   const targetUrl = resolveAppApiUrl('/api/chat-images');
   const res = await fetch(targetUrl, {

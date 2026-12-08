@@ -29,6 +29,18 @@ export function isValidBearerTokenValue(raw: unknown): raw is string {
   return trimmed.length >= 8 && trimmed.length <= 4096 && !/[\r\n\0]/.test(trimmed);
 }
 
+export function extractAuthTokenFromPayload(payload: unknown): string | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const record = payload as Record<string, unknown>;
+  for (const key of ['token', 'sessionToken', 'accessToken']) {
+    const candidate = record[key];
+    if (isValidBearerTokenValue(candidate)) {
+      return candidate.trim();
+    }
+  }
+  return null;
+}
+
 export function parseCookieHeader(rawCookie?: string | null): Record<string, string> {
   const out: Record<string, string> = {};
   if (!rawCookie || typeof rawCookie !== 'string') return out;
