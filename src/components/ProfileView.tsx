@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
+import { AlertTriangle, ShieldCheck } from 'lucide-react';
 import {
   BANNER_PRESETS,
   PFP_PRESETS,
@@ -34,6 +35,10 @@ import {
   unblockPlayerInFirestore,
   type BlockedUserEntry,
 } from '../services/chatService';
+import {
+  signInWithGoogleForFirebase,
+  signOutFirebase,
+} from '../services/firebaseClient';
 import {
   dispatchSystemNotification,
   getNotificationPermissionState,
@@ -1891,6 +1896,81 @@ export function ProfileView({
                   Control who can message you, visual density, formatting, and content filtering.
                 </p>
               </div>
+
+              {firebaseUser && !firebaseUser.isAnonymous ? (
+                <div
+                  role="status"
+                  className="rounded-2xl bg-[var(--panel2)] border border-[var(--border-soft)] p-3.5 flex flex-wrap items-start justify-between gap-3"
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <ShieldCheck className="w-4 h-4 text-[var(--gold-ink)] shrink-0 mt-0.5" aria-hidden="true" />
+                    <div className="text-xs leading-relaxed">
+                      <div className="font-bold text-[var(--ink)]">
+                        Cloud Chat linked to Google
+                      </div>
+                      <p className="text-[var(--muted)] mt-0.5">
+                        Signed in as{' '}
+                        <span className="text-[var(--ink)] font-semibold">
+                          {firebaseUser.email || 'Google account'}
+                        </span>
+                        . Your DMs and blocked list follow this Google account across devices.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void signOutFirebase()
+                        .then(() => onToast('Signed out of Google Cloud Chat.'))
+                        .catch(() => onToast('Unable to sign out right now.'));
+                    }}
+                    className="btn-outline-gold px-3 py-1.5 text-[11px] font-bold cursor-pointer shrink-0"
+                  >
+                    Sign out
+                  </button>
+                </div>
+              ) : (
+                <div
+                  role="note"
+                  aria-label="Anonymous chat storage warning"
+                  className="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    <div className="text-xs leading-relaxed">
+                      <div className="font-bold text-amber-300">
+                        Chats &amp; DMs won&apos;t save across devices
+                      </div>
+                      <p className="text-[var(--muted)] mt-0.5">
+                        Cloud Chat signs you in automatically as an anonymous guest so no Google account is required.{' '}
+                        <strong className="text-[var(--ink)] font-semibold">
+                          Your private DM history and blocked list stay on this device only and will be lost if you uninstall the app, clear app data, or switch phones.
+                        </strong>{' '}
+                        Public Global Realm and Guild chats remain saved.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="pl-6">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void signInWithGoogleForFirebase()
+                          .then(() => onToast('Cloud Chat connected with Google!'))
+                          .catch((err) => {
+                            const msg =
+                              err instanceof Error
+                                ? err.message
+                                : 'Unable to sign in with Google.';
+                            onToast(msg);
+                          });
+                      }}
+                      className="btn-outline-gold px-3 py-1.5 text-[11px] font-bold cursor-pointer"
+                    >
+                      Optional: Sign in with Google
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-3.5">
                 <div className="flex items-center justify-between gap-4">

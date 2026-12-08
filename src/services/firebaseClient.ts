@@ -5,6 +5,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInAnonymously,
   signInWithCredential,
   signInWithPopup,
   signOut,
@@ -103,6 +104,37 @@ export async function testFirestoreConnection(): Promise<boolean> {
       return false;
     }
     return true;
+  }
+}
+
+export function isAnonymousProviderError(error: unknown): boolean {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '')
+      : '';
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  return (
+    code === 'auth/operation-not-allowed' ||
+    code === 'auth/admin-restricted-operation' ||
+    msg.includes('operation-not-allowed') ||
+    msg.includes('admin-restricted-operation')
+  );
+}
+
+export async function signInAnonymouslyForFirebase(): Promise<User> {
+  if (auth.currentUser) {
+    return auth.currentUser;
+  }
+  try {
+    const cred = await signInAnonymously(auth);
+    return cred.user;
+  } catch (error) {
+    if (isAnonymousProviderError(error)) {
+      throw new Error(
+        'Anonymous Cloud Chat is not enabled yet in Firebase Console (Authentication → Sign-in method → Anonymous).'
+      );
+    }
+    throw error;
   }
 }
 

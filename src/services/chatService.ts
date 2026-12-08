@@ -137,7 +137,8 @@ export async function syncFirebasePlayerBootstrap(
   const allowPrivateDms = player.settings.allowPrivateDms !== false;
   const isProtectedStaff =
     isPlayerProtectedStaff(player) ||
-    user.email?.toLowerCase() === 'daenerystrueborn@gmail.com';
+    (!user.isAnonymous &&
+      user.email?.toLowerCase() === 'daenerystrueborn@gmail.com');
 
   const userPath = `users/${firebaseUid}`;
   const userRef = doc(db, 'users', firebaseUid);
@@ -204,7 +205,7 @@ export async function syncFirebasePlayerBootstrap(
           isProtectedStaff,
           updatedAt: serverTimestamp(),
         });
-      } else {
+      } else if (dirSnap.data()?.firebaseUid === firebaseUid) {
         await updateDoc(dirRef, {
           displayName,
           ...(photoUrl ? { avatarUrl: photoUrl } : {}),

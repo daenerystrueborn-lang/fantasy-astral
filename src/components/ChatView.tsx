@@ -23,7 +23,11 @@ import {
   type FirestoreChatMessage,
   type FirestoreChatRoom,
 } from '../services/chatService';
-import { signInWithGoogleForFirebase, signOutFirebase } from '../services/firebaseClient';
+import {
+  signInAnonymouslyForFirebase,
+  signInWithGoogleForFirebase,
+  signOutFirebase,
+} from '../services/firebaseClient';
 import { DiscordComposer, type ComposerReplyTarget } from './DiscordComposer';
 import {
   DiscordMessageStream,
@@ -37,6 +41,8 @@ export type ChatChannelTab = 'global' | 'guild' | 'dm';
 interface ChatViewProps {
   state: PlayerState;
   firebaseUser: User | null;
+  autoConnectingCloud?: boolean;
+  cloudConnectError?: string | null;
   blockedUsers?: BlockedUserEntry[];
   guilds: GuildSummary[];
   leaderboard: LeaderboardEntry[];
@@ -67,6 +73,8 @@ const DM_STARTERS = [
 export function ChatView({
   state,
   firebaseUser,
+  autoConnectingCloud = false,
+  cloudConnectError = null,
   blockedUsers = [],
   guilds,
   leaderboard,
@@ -82,7 +90,9 @@ export function ChatView({
   onToast,
 }: ChatViewProps) {
   const [channel, setChannel] = useState<ChatChannelTab>(initialChannel);
+  const [connectingAnon, setConnectingAnon] = useState(false);
   const [connectingGoogle, setConnectingGoogle] = useState(false);
+  const [anonError, setAnonError] = useState<string | null>(null);
   const [unauthorizedHost, setUnauthorizedHost] = useState<string | null>(null);
 
   const [globalRoom, setGlobalRoom] = useState<FirestoreChatRoom | null>(null);
@@ -176,12 +186,31 @@ export function ChatView({
     return s;
   }, [blockedUsers]);
 
+  const handleConnectAnonymous = async () => {
+    setConnectingAnon(true);
+    setAnonError(null);
+    try {
+      await signInAnonymouslyForFirebase();
+      onToast('Connected to Cloud Chat!');
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Unable to connect to Cloud Chat anonymously.';
+      setAnonError(msg);
+      onToast(msg);
+    } finally {
+      setConnectingAnon(false);
+    }
+  };
+
   const handleConnectGoogle = async () => {
     setConnectingGoogle(true);
     setUnauthorizedHost(null);
+    setAnonError(null);
     try {
       await signInWithGoogleForFirebase();
-      onToast('Cloud Chat connected!');
+      onToast('Cloud Chat connected with Google!');
     } catch (err) {
       const msg =
         err instanceof Error
@@ -503,8 +532,13 @@ export function ChatView({
   };
 
   const needsCloudConnect = Boolean(state.signedIn && !firebaseUser && channel !== 'guild');
-  const isFirebaseModerator =
-    firebaseUser?.email?.toLowerCase() === 'daenerystrueborn@gmail.com';
+  const isBusyConnecting = Boolean(autoConnectingCloud || connectingAnon || connectingGoogle);
+  const activeCloudError = anonError || cloudConnectError;
+  const isFirebaseModerator = Boolean(
+    firebaseUser &&
+      !firebaseUser.isAnonymous &&
+      firebaseUser.email?.toLowerCase() === 'daenerystrueborn@gmail.com'
+  );
 
   const activeDmOtherUid = useMemo(() => {
     if (!activeDmRoom || !firebaseUser) return undefined;
@@ -1013,7 +1047,13 @@ export function ChatView({
                     {state.settings.name}
                   </div>
                   <div className="text-[10px] text-[var(--muted)] truncate">
-                    {firebaseUser ? 'Cloud Online' : 'Signed In'}
+                    {firebaseUser
+                      ? firebaseUser.isAnonymous
+                        ? 'Guest Chat · This Device'
+                        : 'Cloud Online'
+                      : autoConnectingCloud
+                        ? 'Connecting...'
+                        : 'Signed In'}
                   </div>
                 </div>
               </div>
@@ -1443,26 +1483,46 @@ export function ChatView({
                       <GoldIcon name="sparkle" className="w-8 h-8" />
                     </div>
                     <div className="space-y-1.5">
-                      <h2 className="text-xl font-extrabold text-[var(--ink)]">Connect Cloud Chat</h2>
+                      <h2 className="text-xl font-extrabold text-[var(--ink)]">
+                        {autoConnectingCloud || connectingAnon
+                          ? 'Connecting to Cloud Chat...'
+                          : 'Connect Cloud Chat'}
+                      </h2>
                       <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
-                        Signed in as <strong className="text-[var(--gold-ink)]">{state.settings.name}</strong>. Link any Google account once to join Global Realm and DMs.
+                        Signed in as <strong className="text-[var(--gold-ink)]">{state.settings.name}</strong>.{' '}
+                        {autoConnectingCloud || connectingAnon
+                          ? 'Starting an automatic guest session—no Google sign-in required.'
+                          : 'Join Global Realm and DMs instantly with an anonymous session (no Google login needed). Private DMs stay on this device only.'}
                       </p>
+                      {activeCloudError && (
+                        <p className="text-xs text-amber-300 leading-relaxed pt-1">
+                          {activeCloudError}
+                        </p>
+                      )}
                       {unauthorizedHost && (
                         <p className="text-xs text-rose-400 leading-relaxed pt-1">
-                          Anyone can chat with their own Gmail, but this preview domain (
-                          <code className="font-mono text-[var(--ink)]">{unauthorizedHost}</code>
-                          ) needs to be added under Firebase Console → Authentication → Settings → Authorized domains (or ask in chat to provision Firebase for this host).
+                          Domain <code className="font-mono text-[var(--ink)]">{unauthorizedHost}</code> needs to be added under Firebase Console → Authentication → Settings → Authorized domains.
                         </p>
                       )}
                     </div>
                     <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
                       <button
                         type="button"
-                        disabled={connectingGoogle}
-                        onClick={() => void handleConnectGoogle()}
+                        disabled={isBusyConnecting}
+                        onClick={() => void handleConnectAnonymous()}
                         className="btn-gold px-6 py-2.5 text-xs font-extrabold cursor-pointer disabled:opacity-50"
                       >
-                        {connectingGoogle ? 'Connecting...' : 'Continue with Google'}
+                        {autoConnectingCloud || connectingAnon
+                          ? 'Connecting...'
+                          : 'Join Chat Instantly'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusyConnecting}
+                        onClick={() => void handleConnectGoogle()}
+                        className="btn-outline-gold px-5 py-2.5 text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {connectingGoogle ? 'Connecting...' : 'Sign in with Google'}
                       </button>
                       {myGuild && (
                         <button
@@ -1482,10 +1542,14 @@ export function ChatView({
                   onChangeDraft={() => {}}
                   onSend={() => {}}
                   disabled
-                  lockedActionLabel={connectingGoogle ? 'Connecting...' : 'Connect'}
-                  onLockedAction={() => void handleConnectGoogle()}
-                  placeholder={`Connect Google Cloud Chat to message ${headerTitle}...`}
-                  ariaLabel={`Connect Google Cloud Chat to message ${headerTitle}`}
+                  lockedActionLabel={isBusyConnecting ? 'Connecting...' : 'Join Chat'}
+                  onLockedAction={() => void handleConnectAnonymous()}
+                  placeholder={
+                    autoConnectingCloud || connectingAnon
+                      ? `Connecting to ${headerTitle}...`
+                      : `Tap Join Chat to message ${headerTitle}...`
+                  }
+                  ariaLabel={`Connect Cloud Chat to message ${headerTitle}`}
                 />
               </>
             ) : showMobileDmDirectory ? (

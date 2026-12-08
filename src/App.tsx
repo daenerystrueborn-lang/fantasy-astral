@@ -117,7 +117,11 @@ import {
   updateDmPrivacyInFirestore,
   type BlockedUserEntry,
 } from './services/chatService';
-import { subscribeFirebaseAuth, testFirestoreConnection } from './services/firebaseClient';
+import {
+  signInAnonymouslyForFirebase,
+  subscribeFirebaseAuth,
+  testFirestoreConnection,
+} from './services/firebaseClient';
 import {
   dispatchSystemNotification,
   playSoftNotificationChime,
@@ -214,6 +218,10 @@ export default function App() {
   );
   const [chatTargetName, setChatTargetName] = useState<string | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [firebaseAuthReady, setFirebaseAuthReady] = useState(false);
+  const [firebaseAutoConnecting, setFirebaseAutoConnecting] = useState(false);
+  const [firebaseAutoConnectError, setFirebaseAutoConnectError] = useState<string | null>(null);
+  const autoAnonAttemptedRef = useRef(false);
   const [previewProfileTheme, setPreviewProfileTheme] = useState<ProfileThemeId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -515,8 +523,43 @@ export default function App() {
       dmTimestampsRef.current = null;
       lastGlobalMsgMsRef.current = Date.now();
       setFirebaseUser(user);
+      setFirebaseAuthReady(true);
+      if (user) {
+        setFirebaseAutoConnectError(null);
+      }
     });
   }, []);
+
+  useEffect(() => {
+    if (!state.signedIn) {
+      autoAnonAttemptedRef.current = false;
+      setFirebaseAutoConnecting(false);
+      setFirebaseAutoConnectError(null);
+      return;
+    }
+    if (!firebaseAuthReady || firebaseUser || autoAnonAttemptedRef.current) {
+      return;
+    }
+    autoAnonAttemptedRef.current = true;
+    let active = true;
+    setFirebaseAutoConnecting(true);
+    setFirebaseAutoConnectError(null);
+    signInAnonymouslyForFirebase()
+      .catch((err) => {
+        if (!active) return;
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Could not start anonymous Cloud Chat session.';
+        setFirebaseAutoConnectError(msg);
+      })
+      .finally(() => {
+        if (active) setFirebaseAutoConnecting(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [firebaseAuthReady, firebaseUser, state.signedIn]);
 
   useEffect(() => {
     if (!firebaseUser) {
@@ -1777,6 +1820,8 @@ export default function App() {
           <ChatView
             state={state}
             firebaseUser={firebaseUser}
+            autoConnectingCloud={firebaseAutoConnecting}
+            cloudConnectError={firebaseAutoConnectError}
             guilds={guilds}
             leaderboard={leaderboard}
             playerStyles={playerStyles}
