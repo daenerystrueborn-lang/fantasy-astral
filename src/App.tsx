@@ -65,6 +65,12 @@ import {
   shouldHideMobileBottomNav,
 } from './engine/viewportSync';
 import {
+  CACHED_PROFILE_STORAGE_KEY,
+  parseCachedProfileSnapshot,
+  resolveSessionSyncAction,
+  serializeCachedProfileSnapshot,
+} from './engine/sessionPersistence';
+import {
   applyAdventureBoxTransfer,
   applyOptimisticPurchase,
   applyOptimisticQuestClaim,
@@ -169,6 +175,7 @@ const MOBILE_NAV_ITEMS: {
 
 export default function App() {
   const [state, setState] = useState<PlayerState>(() => {
+    let baseSettings = EMPTY_PLAYER_STATE.settings;
     try {
       const saved = localStorage.getItem(PREFS_KEY);
       if (saved) {
@@ -177,19 +184,46 @@ export default function App() {
           parsed.botApiUrl && isValidBotUrl(parsed.botApiUrl)
             ? parsed.botApiUrl
             : DEFAULT_BOT_API_URL;
-        return {
-          ...EMPTY_PLAYER_STATE,
-          settings: sanitizePlayerSettings(
-            { ...parsed, botApiUrl },
-            EMPTY_PLAYER_STATE.settings
-          ),
-        };
+        baseSettings = sanitizePlayerSettings(
+          { ...parsed, botApiUrl },
+          EMPTY_PLAYER_STATE.settings
+        );
       }
     } catch {
       // ignore invalid stored prefs
     }
-    return EMPTY_PLAYER_STATE;
+    try {
+      const cached = parseCachedProfileSnapshot(
+        localStorage.getItem(CACHED_PROFILE_STORAGE_KEY)
+      );
+      if (cached) {
+        return {
+          ...EMPTY_PLAYER_STATE,
+          signedIn: true,
+          needsRegistration: cached.needsRegistration,
+          uid: cached.uid,
+          level: cached.level,
+          pfpUrl: cached.pfpUrl,
+          bannerUrl: cached.bannerUrl,
+          guildId: cached.guildId,
+          role: cached.role,
+          premiumActive: cached.premiumActive,
+          settings: {
+            ...baseSettings,
+            name: cached.name,
+            handle: cached.handle,
+          },
+        };
+      }
+    } catch {
+      // ignore invalid cached profile snapshot
+    }
+    return {
+      ...EMPTY_PLAYER_STATE,
+      settings: baseSettings,
+    };
   });
+  const pendingReconnectSyncRef = useRef(false);
 
   const initialRoute = parseAppRoute(
     typeof window !== 'undefined' ? window.location.pathname : '/',
@@ -936,6 +970,11 @@ export default function App() {
         };
       });
       if (clearedActiveSession) {
+        try {
+          localStorage.removeItem(CACHED_PROFILE_STORAGE_KEY);
+        } catch {
+          // ignore storage failure
+        }
         lastSignedInUidRef.current = '';
         prevLevelRef.current = null;
         setRawBotInventory([]);
@@ -979,14 +1018,35 @@ export default function App() {
       try {
         const url = state.settings.botApiUrl || DEFAULT_BOT_API_URL;
         const [sessionInfo, stylesMap] = await Promise.all([
-          checkBotSession(url).catch(() => ({
-            signedIn: false,
-            needsRegistration: false,
-            playerPatch: undefined,
-          })),
+          forceSignedIn === false
+            ? Promise.resolve({
+                status: 'signed_out' as const,
+                signedIn: false,
+                needsRegistration: false,
+                playerPatch: undefined,
+              })
+            : checkBotSession(url),
           fetchAllPlayerStyles().catch(() => ({})),
         ]);
-        const isSigned = forceSignedIn ?? sessionInfo.signedIn;
+        const hadCachedProfile = Boolean(
+          (() => {
+            try {
+              return parseCachedProfileSnapshot(
+                localStorage.getItem(CACHED_PROFILE_STORAGE_KEY)
+              );
+            } catch {
+              return null;
+            }
+          })()
+        );
+        const sessionAction = resolveSessionSyncAction({
+          forceSignedIn,
+          probeStatus: sessionInfo.status,
+          wasSignedIn: stateRef.current.signedIn,
+          hasCachedProfile: hadCachedProfile,
+        });
+        pendingReconnectSyncRef.current = sessionAction === 'keep_cached';
+        const isSigned = sessionAction === 'signed_in';
         const world = await fetchBotWorldData(url, isSigned, forceRefresh);
         if (seq !== syncSeqRef.current) return;
 
@@ -1005,21 +1065,29 @@ export default function App() {
         if (world.quests) setQuests(world.quests);
         if (world.rankings) setRankings(world.rankings);
 
-        if (!isSigned) {
+        if (sessionAction === 'clear') {
           setQuests([]);
           setRankings(undefined);
+          try {
+            localStorage.removeItem(CACHED_PROFILE_STORAGE_KEY);
+          } catch {
+            // ignore storage failure
+          }
         }
 
         let leveledUpTo: number | null = null;
         const incomingPatch = isSigned ? world.playerPatch ?? sessionInfo.playerPatch : undefined;
-        if (!isSigned) {
+        if (sessionAction === 'clear') {
           setRawBotInventory([]);
         } else if (incomingPatch?.inventory) {
           setRawBotInventory(incomingPatch.inventory);
         }
 
         setState((prev) => {
-          if (!isSigned) {
+          if (sessionAction === 'keep_cached') {
+            return prev;
+          }
+          if (sessionAction === 'clear') {
             lastSignedInUidRef.current = '';
             prevLevelRef.current = null;
             return {
@@ -1048,7 +1116,7 @@ export default function App() {
           const effectiveInv = patch.inventory
             ? computeEffectiveBagFromChest(patch.inventory, adventureChestRef.current)
             : prev.inventory;
-          return {
+          const nextState: PlayerState = {
             ...prev,
             ...patch,
             inventory: effectiveInv,
@@ -1065,6 +1133,29 @@ export default function App() {
                 : {}),
             },
           };
+          if (nextState.uid) {
+            try {
+              localStorage.setItem(
+                CACHED_PROFILE_STORAGE_KEY,
+                serializeCachedProfileSnapshot({
+                  uid: nextState.uid,
+                  name: nextState.settings.name || 'Adventurer',
+                  handle: nextState.settings.handle || '',
+                  level: nextState.level,
+                  pfpUrl: nextState.pfpUrl ?? null,
+                  bannerUrl: nextState.bannerUrl ?? null,
+                  guildId: nextState.guildId ?? null,
+                  guildName: null,
+                  role: nextState.role || 'player',
+                  premiumActive: Boolean(nextState.premiumActive),
+                  needsRegistration: Boolean(nextState.needsRegistration),
+                })
+              );
+            } catch {
+              // ignore storage quota errors
+            }
+          }
+          return nextState;
         });
         if (leveledUpTo !== null) {
           setRewardSummary({
@@ -1093,6 +1184,26 @@ export default function App() {
     },
     [state.settings.botApiUrl]
   );
+
+  // If the initial startup session check ran while offline or during a cold start,
+  // re-sync quietly as soon as the device reconnects or returns to the foreground.
+  useEffect(() => {
+    const retryIfNeeded = () => {
+      if (!pendingReconnectSyncRef.current) return;
+      void syncWorld(undefined, true);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        retryIfNeeded();
+      }
+    };
+    window.addEventListener('online', retryIfNeeded);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('online', retryIfNeeded);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [syncWorld]);
 
   const syncPlayerOnly = useCallback(async () => {
     const url = state.settings.botApiUrl || DEFAULT_BOT_API_URL;
@@ -1525,6 +1636,12 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    pendingReconnectSyncRef.current = false;
+    try {
+      localStorage.removeItem(CACHED_PROFILE_STORAGE_KEY);
+    } catch {
+      // ignore storage failure
+    }
     await logoutBotSession(state.settings.botApiUrl).catch(() => {});
     invalidateBotWorldCache();
     setQuests([]);

@@ -21,6 +21,17 @@ import {
 } from './src/engine/emotes.ts';
 import { buildAllowedOrigins, normalizeAllowedOrigin } from './src/engine/apiBase.ts';
 import { getInventoryItemKey, type InventoryStack } from './src/engine/gameRules.ts';
+import {
+  BEARER_COOKIE_NAME,
+  buildClearBearerCookie,
+  buildPersistentBearerCookie,
+  CSRF_HEADER_NAME,
+  extractUpstreamAuthFromRequest,
+  hardenUpstreamSetCookie,
+  isCookieCsrfRequestAllowed,
+  isValidBearerTokenValue,
+  parseCookieHeader,
+} from './src/engine/sessionPersistence.ts';
 import { buildAssetLinksPayload } from './src/engine/twa.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -78,20 +89,19 @@ function resolveUpstreamBase(candidate: unknown): string {
   }
 }
 
-function sanitizeSetCookie(rawCookie: string, isSecureRequest: boolean): string {
-  const parts = rawCookie
-    .split(';')
-    .map((p) => p.trim())
-    .filter((p) => p && !/^domain=/i.test(p));
+function applyUpstreamAuthHeaders(req: Request, target: Record<string, string>): void {
+  const { authorization, cookie } = extractUpstreamAuthFromRequest(
+    typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined,
+    typeof req.headers.cookie === 'string' ? req.headers.cookie : undefined
+  );
+  if (authorization) target.Authorization = authorization;
+  if (cookie) target.Cookie = cookie;
+}
 
-  if (!isSecureRequest) {
-    const filtered = parts.filter((p) => !/^secure$/i.test(p) && !/^samesite=none$/i.test(p));
-    if (!filtered.some((p) => /^samesite=/i.test(p))) {
-      filtered.push('SameSite=Lax');
-    }
-    return filtered.join('; ');
-  }
-  return parts.join('; ');
+function requestHasBearerCookie(req: Request): boolean {
+  if (typeof req.headers.cookie !== 'string' || !req.headers.cookie) return false;
+  const parsed = parseCookieHeader(req.headers.cookie);
+  return Boolean(parsed[BEARER_COOKIE_NAME]);
 }
 
 async function handleBotProxy(req: Request, res: Response) {
@@ -139,12 +149,7 @@ async function handleBotProxy(req: Request, res: Response) {
   if (typeof req.headers['content-type'] === 'string') {
     forwardHeaders['Content-Type'] = req.headers['content-type'];
   }
-  if (typeof req.headers.authorization === 'string') {
-    forwardHeaders.Authorization = req.headers.authorization;
-  }
-  if (typeof req.headers.cookie === 'string') {
-    forwardHeaders.Cookie = req.headers.cookie;
-  }
+  applyUpstreamAuthHeaders(req, forwardHeaders);
   if (typeof req.headers['idempotency-key'] === 'string') {
     forwardHeaders['Idempotency-Key'] = req.headers['idempotency-key'];
   }
@@ -193,16 +198,13 @@ async function handleBotProxy(req: Request, res: Response) {
     }
 
     const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
-    const setCookies =
+    const rawSetCookies =
       typeof upstreamRes.headers.getSetCookie === 'function'
         ? upstreamRes.headers.getSetCookie()
         : [];
-    if (setCookies.length > 0) {
-      res.setHeader(
-        'Set-Cookie',
-        setCookies.map((c) => sanitizeSetCookie(c, isSecure))
-      );
-    }
+    const outCookies = rawSetCookies
+      .map((c) => hardenUpstreamSetCookie(c, isSecure))
+      .filter(Boolean);
 
     const contentType = upstreamRes.headers.get('content-type');
     if (contentType) res.setHeader('Content-Type', contentType);
@@ -214,6 +216,51 @@ async function handleBotProxy(req: Request, res: Response) {
     }
 
     const buf = Buffer.from(await upstreamRes.arrayBuffer());
+    const upperMethod = req.method.toUpperCase();
+    const isJson = Boolean(contentType && contentType.toLowerCase().includes('application/json'));
+    const hadBearerCookie = requestHasBearerCookie(req);
+
+    if (upperMethod === 'POST' && subPath === '/api/auth/logout') {
+      outCookies.push(buildClearBearerCookie(isSecure));
+    } else if (
+      upperMethod === 'POST' &&
+      (subPath === '/api/auth/verify-otp' || subPath === '/api/auth/register') &&
+      upstreamRes.ok &&
+      isJson &&
+      buf.length > 0
+    ) {
+      try {
+        const parsed = JSON.parse(buf.toString('utf8')) as { token?: unknown };
+        if (isValidBearerTokenValue(parsed?.token)) {
+          outCookies.push(buildPersistentBearerCookie(parsed.token, isSecure));
+        }
+      } catch {
+        // leave response body untouched if not valid JSON
+      }
+    } else if (
+      upperMethod === 'GET' &&
+      subPath === '/api/auth/session' &&
+      upstreamRes.ok &&
+      isJson &&
+      hadBearerCookie &&
+      buf.length > 0
+    ) {
+      try {
+        const parsed = JSON.parse(buf.toString('utf8')) as { signedIn?: unknown };
+        if (parsed?.signedIn === false) {
+          outCookies.push(buildClearBearerCookie(isSecure));
+        }
+      } catch {
+        // ignore parse failure
+      }
+    } else if (upstreamRes.status === 401 && hadBearerCookie) {
+      outCookies.push(buildClearBearerCookie(isSecure));
+    }
+
+    if (outCookies.length > 0) {
+      res.setHeader('Set-Cookie', outCookies);
+    }
+
     if (
       upstreamRes.ok &&
       buf.length === 0 &&
@@ -224,6 +271,10 @@ async function handleBotProxy(req: Request, res: Response) {
     }
     res.status(upstreamRes.status).send(buf);
   } catch (err) {
+    if (req.method.toUpperCase() === 'POST' && subPath === '/api/auth/logout') {
+      const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+      res.setHeader('Set-Cookie', buildClearBearerCookie(isSecure));
+    }
     const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
     res.status(isTimeout ? 504 : 502).json({
       ok: false,
@@ -393,8 +444,7 @@ async function trySyncStyleWithUpstream(
   const headerBotBase = typeof req.headers['x-bot-api-base'] === 'string' ? req.headers['x-bot-api-base'] : undefined;
   const upstreamBase = resolveUpstreamBase(headerBotBase);
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (typeof req.headers.authorization === 'string') headers.Authorization = req.headers.authorization;
-  if (typeof req.headers.cookie === 'string') headers.Cookie = req.headers.cookie;
+  applyUpstreamAuthHeaders(req, headers);
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   try {
     const upstreamRes = await fetch(`${upstreamBase}${pathSuffix}`, {
@@ -595,8 +645,7 @@ async function isGuildLeaderFor(req: Request, guildId: string, uid: string): Pro
   const headerBotBase = typeof req.headers['x-bot-api-base'] === 'string' ? req.headers['x-bot-api-base'] : undefined;
   const upstreamBase = resolveUpstreamBase(headerBotBase);
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (typeof req.headers.authorization === 'string') headers.Authorization = req.headers.authorization;
-  if (typeof req.headers.cookie === 'string') headers.Cookie = req.headers.cookie;
+  applyUpstreamAuthHeaders(req, headers);
   try {
     const res = await fetch(`${upstreamBase}/api/guilds/${encodeURIComponent(guildId)}`, {
       method: 'GET',
@@ -626,12 +675,7 @@ async function verifyUpstreamPremiumPlayer(req: Request): Promise<{
   const headerBotBase = typeof req.headers['x-bot-api-base'] === 'string' ? req.headers['x-bot-api-base'] : undefined;
   const upstreamBase = resolveUpstreamBase(headerBotBase);
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (typeof req.headers.authorization === 'string') {
-    headers.Authorization = req.headers.authorization;
-  }
-  if (typeof req.headers.cookie === 'string') {
-    headers.Cookie = req.headers.cookie;
-  }
+  applyUpstreamAuthHeaders(req, headers);
   if (!headers.Authorization && !headers.Cookie) {
     return null;
   }
@@ -739,6 +783,7 @@ async function startServer() {
   getStylesDb();
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
 
   const allowedOrigins = buildAllowedOrigins({
     appUrl: process.env.APP_URL,
@@ -753,13 +798,36 @@ async function startServer() {
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader(
         'Access-Control-Allow-Headers',
-        'Content-Type, Authorization, Idempotency-Key, X-Bot-Api-Base, X-Firebase-Uid'
+        `Content-Type, Authorization, Idempotency-Key, X-Bot-Api-Base, X-Firebase-Uid, ${CSRF_HEADER_NAME}`
       );
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
       if (req.method === 'OPTIONS') {
         res.status(204).end();
         return;
       }
+    }
+    if (
+      (req.path.startsWith('/api/') || req.path.startsWith('/bot-proxy')) &&
+      !isCookieCsrfRequestAllowed({
+        method: req.method,
+        origin: rawOrigin || null,
+        host: typeof req.headers.host === 'string' ? req.headers.host : null,
+        forwardedHost:
+          typeof req.headers['x-forwarded-host'] === 'string'
+            ? req.headers['x-forwarded-host']
+            : null,
+        requestedWith:
+          typeof req.headers['x-requested-with'] === 'string'
+            ? req.headers['x-requested-with']
+            : null,
+        hasExplicitAuthorization:
+          typeof req.headers.authorization === 'string' && req.headers.authorization.trim().length > 0,
+        hasCookieHeader: typeof req.headers.cookie === 'string' && req.headers.cookie.trim().length > 0,
+        allowedOrigins,
+      })
+    ) {
+      res.status(403).json({ ok: false, error: 'Cross-site request blocked.' });
+      return;
     }
     next();
   });

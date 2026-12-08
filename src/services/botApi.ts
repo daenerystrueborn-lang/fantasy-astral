@@ -29,6 +29,11 @@ import {
 } from '../data/goldStylePack';
 import { resolveAppApiUrl } from '../engine/apiBase';
 import {
+  CSRF_HEADER_NAME,
+  CSRF_HEADER_VALUE,
+  type SessionProbeStatus,
+} from '../engine/sessionPersistence';
+import {
   cleanServerText,
   isSafeImageUrl,
   isValidBotUrl,
@@ -39,6 +44,15 @@ import {
   type PlayerState,
   type QuestProgressItem,
 } from '../engine/gameRules';
+
+class ApiRequestError extends Error {
+  status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = 'ApiRequestError';
+    this.status = status;
+  }
+}
 
 export interface LookupAccountResult {
   handle: string;
@@ -167,6 +181,7 @@ async function executeNetworkRequest<T>(
         signal: controller.signal,
         headers: {
           Accept: 'application/json',
+          [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
           ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
           ...(options.body !== undefined || mutating ? { 'Content-Type': 'application/json' } : {}),
           ...(idempKey ? { 'Idempotency-Key': idempKey } : {}),
@@ -216,7 +231,7 @@ async function executeNetworkRequest<T>(
           : typeof data?.message === 'string'
             ? data.message
             : `Request failed (${res.status})`;
-      throw new Error(errMsg);
+      throw new ApiRequestError(errMsg, res.status);
     }
 
     return data as T;
@@ -577,24 +592,43 @@ export async function registerBotAccount(
 }
 
 export async function checkBotSession(baseUrl: string): Promise<{
+  status: SessionProbeStatus;
   signedIn: boolean;
   needsRegistration: boolean;
   playerPatch?: Partial<PlayerState>;
 }> {
   const base = cleanBaseUrl(baseUrl);
-  const out = await apiRequest<{
-    signedIn?: boolean;
-    needsRegistration?: boolean;
-    player?: Record<string, any>;
-  }>(base, '/auth/session');
-  if (!out.signedIn && sessionToken) {
-    setAuthToken(null);
+  try {
+    const out = await apiRequest<{
+      signedIn?: boolean;
+      needsRegistration?: boolean;
+      player?: Record<string, any>;
+    }>(base, '/auth/session', { timeoutMs: 22_000 });
+    const signedIn = Boolean(out.signedIn);
+    if (!signedIn && sessionToken) {
+      setAuthToken(null);
+    }
+    return {
+      status: signedIn ? 'signed_in' : 'signed_out',
+      signedIn,
+      needsRegistration: Boolean(out.needsRegistration),
+      playerPatch: out.player ? mapPlayerToPatch(out.player, base) : undefined,
+    };
+  } catch (err) {
+    if (err instanceof ApiRequestError && err.status === 401) {
+      setAuthToken(null);
+      return {
+        status: 'signed_out',
+        signedIn: false,
+        needsRegistration: false,
+      };
+    }
+    return {
+      status: 'unreachable',
+      signedIn: false,
+      needsRegistration: false,
+    };
   }
-  return {
-    signedIn: Boolean(out.signedIn),
-    needsRegistration: Boolean(out.needsRegistration),
-    playerPatch: out.player ? mapPlayerToPatch(out.player, base) : undefined,
-  };
 }
 
 export async function logoutBotSession(baseUrl: string): Promise<void> {
@@ -1921,6 +1955,7 @@ export async function saveMyPlayerStyle(
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
       ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
     },
@@ -1951,6 +1986,7 @@ export async function resetMyPlayerStyle(baseUrl: string): Promise<{ uid: string
     credentials: 'include',
     headers: {
       Accept: 'application/json',
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
       ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
     },
@@ -2027,6 +2063,7 @@ export async function postGuildChatMessage(
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
       ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
     },
@@ -2065,6 +2102,7 @@ export async function deleteGuildChatMessage(
       credentials: 'include',
       headers: {
         Accept: 'application/json',
+        [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
         ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
         ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
       },
@@ -2123,6 +2161,7 @@ export async function createGuildBoardPost(
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
       ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
     },
@@ -2156,6 +2195,7 @@ export async function deleteGuildBoardPost(
       credentials: 'include',
       headers: {
         Accept: 'application/json',
+        [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
         ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
         ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
       },
@@ -2199,6 +2239,7 @@ export async function transferAdventureChestItem(
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
       ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
     },
@@ -2231,6 +2272,7 @@ export async function uploadChatImageDataUrl(
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
       ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
       ...(firebaseUid ? { 'X-Firebase-Uid': firebaseUid } : {}),

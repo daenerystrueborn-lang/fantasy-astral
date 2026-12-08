@@ -28,11 +28,16 @@ service cloud.firestore {
     }
 
     function isAnonymousSession() {
-      return isSignedIn() && request.auth.token.firebase.sign_in_provider == 'anonymous';
+      return isSignedIn()
+        && ('firebase' in request.auth.token)
+        && ('sign_in_provider' in request.auth.token.firebase)
+        && request.auth.token.firebase.sign_in_provider == 'anonymous';
     }
 
     function isVerifiedEmailUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn()
+        && ('email_verified' in request.auth.token)
+        && request.auth.token.email_verified == true;
     }
 
     function isVerifiedUser() {
@@ -46,8 +51,13 @@ service cloud.firestore {
     function isAdmin() {
       return isVerifiedEmailUser() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.email == 'daenerystrueborn@gmail.com'
+        (('email' in request.auth.token) && request.auth.token.email == 'daenerystrueborn@gmail.com')
       );
+    }
+
+    function isCallerDmRoomId(roomId) {
+      return roomId.matches('^dm_' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$')
+        || roomId.matches('^dm_[a-zA-Z0-9_\\-]+_' + request.auth.uid + '$');
     }
 
     function isRoomMember(roomId) {
@@ -179,7 +189,6 @@ service cloud.firestore {
         && data.title.size() >= 1
         && data.title.size() <= 80
         && isValidId(data.createdBy)
-        && (data.createdBy == request.auth.uid || isAdmin())
         && (!('guildId' in data) || (data.guildId is string && data.guildId.size() <= 64 && isValidId(data.guildId)))
         && (
           data.type != 'dm' || (
@@ -389,9 +398,12 @@ service cloud.firestore {
       allow get: if isValidId(roomId)
         && isVerifiedUser()
         && (
-          existing().type == 'global' ||
-          (existing().type == 'dm' && (existing().memberAUid == request.auth.uid || existing().memberBUid == request.auth.uid)) ||
-          isRoomMember(roomId) ||
+          (resource == null && (roomId == 'global_realm' || isCallerDmRoomId(roomId))) ||
+          (resource != null && (
+            existing().type == 'global' ||
+            (existing().type == 'dm' && (existing().memberAUid == request.auth.uid || existing().memberBUid == request.auth.uid)) ||
+            isRoomMember(roomId)
+          )) ||
           isAdmin()
         );
       allow list: if isVerifiedUser()
@@ -418,11 +430,13 @@ service cloud.firestore {
           incoming().type != 'dm' ||
           isAdmin() ||
           (
+            isCallerDmRoomId(roomId) &&
             (incoming().memberAUid != request.auth.uid || canInitiateDmWith(incoming().memberBUid)) &&
             (incoming().memberBUid != request.auth.uid || canInitiateDmWith(incoming().memberAUid))
           )
         );
       allow update: if isValidId(roomId)
+        && isVerifiedUser()
         && isValidChatRoom(incoming())
         && (
           existing().createdBy == request.auth.uid ||
@@ -467,7 +481,14 @@ service cloud.firestore {
                   )
                 )
               )) ||
-            (getAfter(/databases/$(database)/documents/chatRooms/$(roomId)).data.createdBy == request.auth.uid) ||
+            (
+              getAfter(/databases/$(database)/documents/chatRooms/$(roomId)).data.createdBy == request.auth.uid &&
+              (
+                getAfter(/databases/$(database)/documents/chatRooms/$(roomId)).data.type != 'dm' ||
+                memberId == getAfter(/databases/$(database)/documents/chatRooms/$(roomId)).data.memberAUid ||
+                memberId == getAfter(/databases/$(database)/documents/chatRooms/$(roomId)).data.memberBUid
+              )
+            ) ||
             isAdmin()
           );
         allow update: if false;
@@ -518,7 +539,7 @@ service cloud.firestore {
                 (incoming().memberBUid != request.auth.uid || isNotBlockedPair(incoming().memberAUid))
               )
             ) ||
-            isRoomMember(roomId)
+            (incoming().roomType == 'guild' && isRoomMember(roomId))
           );
         allow update: if false;
         allow delete: if isValidId(roomId) && isValidId(messageId)

@@ -324,8 +324,14 @@ export async function ensureGlobalChatRoom(firebaseUid: string): Promise<Firesto
   const roomRef = doc(db, 'chatRooms', roomId);
   const memberRef = doc(db, 'chatRooms', roomId, 'members', uid);
 
+  let roomSnap;
   try {
-    const roomSnap = await getDoc(roomRef);
+    roomSnap = await getDoc(roomRef);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `chatRooms/${roomId}`);
+  }
+
+  try {
     if (!roomSnap.exists()) {
       const batch = writeBatch(db);
       batch.set(roomRef, {
@@ -466,8 +472,14 @@ export async function openOrCreateDmRoom(
   const roomId = sanitizeDocId(`dm_${memberAUid}_${memberBUid}`, 128);
   const roomRef = doc(db, 'chatRooms', roomId);
 
+  let existingRoom;
   try {
-    const existingRoom = await getDoc(roomRef);
+    existingRoom = await getDoc(roomRef);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `chatRooms/${roomId}`);
+  }
+
+  try {
     if (existingRoom.exists()) {
       const myMemberRef = doc(db, 'chatRooms', roomId, 'members', cleanMyUid);
       const myMemberSnap = await getDoc(myMemberRef);
