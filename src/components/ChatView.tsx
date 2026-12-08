@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ArrowLeft, ChevronRight, MoreVertical, Search, ShieldBan, ShieldCheck, User as UserIcon } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { GuildSummary, LeaderboardEntry } from '../data/botData';
-import type { PlayerCosmetics } from '../data/goldStylePack';
+import { getEffectivePlayerCosmetics, type PlayerCosmetics } from '../data/goldStylePack';
 import { formatDiscordCompactTime, formatReplySnippet } from '../engine/emotes';
 import {
   canBlockPlayer,
@@ -34,6 +35,7 @@ import {
   type DiscordStreamMessage,
 } from './DiscordMessageStream';
 import { GuildChatPanel } from './GuildChatPanel';
+import { StyledPlayerName } from './GoldElements';
 import { GoldIcon, PlayerAvatarImg } from './Icons';
 
 export type ChatChannelTab = 'global' | 'guild' | 'dm';
@@ -51,6 +53,8 @@ interface ChatViewProps {
   initialDmTargetUid?: string | null;
   initialDmTargetName?: string | null;
   floatingNavBar?: boolean;
+  hideBottomNav?: boolean;
+  onActiveDmChange?: (active: boolean) => void;
   onChannelUrlChange?: (channel: ChatChannelTab, targetUid?: string | null) => void;
   onRequireLogin: () => void;
   onOpenPlayer: (uid: string) => void;
@@ -83,6 +87,8 @@ export function ChatView({
   initialDmTargetUid = null,
   initialDmTargetName = null,
   floatingNavBar = true,
+  hideBottomNav = false,
+  onActiveDmChange,
   onChannelUrlChange,
   onRequireLogin,
   onOpenPlayer,
@@ -98,7 +104,13 @@ export function ChatView({
   const [globalRoom, setGlobalRoom] = useState<FirestoreChatRoom | null>(null);
   const [dmRooms, setDmRooms] = useState<FirestoreChatRoom[]>([]);
   const [activeDmRoom, setActiveDmRoom] = useState<FirestoreChatRoom | null>(null);
+  const [dmPendingTarget, setDmPendingTarget] = useState<{
+    uid: string;
+    name: string;
+    avatarUrl?: string | null;
+  } | null>(null);
   const [dmStatusNote, setDmStatusNote] = useState<string | null>(null);
+  const [dmMenuOpen, setDmMenuOpen] = useState(false);
 
   const [messages, setMessages] = useState<FirestoreChatMessage[]>([]);
   const [loadingRoom, setLoadingRoom] = useState(false);
@@ -122,6 +134,7 @@ export function ChatView({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const messageSearchInputRef = useRef<HTMLInputElement>(null);
+  const dmMenuRef = useRef<HTMLDivElement>(null);
   const openedDmTargetRef = useRef<string>('');
 
   useEffect(() => {
@@ -273,6 +286,13 @@ export function ChatView({
         onToast('You cannot direct-message yourself.');
         return;
       }
+      const matchedHunter = leaderboard.find((h) => h.uid === targetUid);
+      setDmPendingTarget({
+        uid: targetUid,
+        name: targetName || matchedHunter?.name || targetUid,
+        avatarUrl: matchedHunter?.avatarUrl ?? null,
+      });
+      setDmMenuOpen(false);
       setLoadingRoom(true);
       setDmStatusNote(null);
       setRoomError(null);
@@ -300,7 +320,12 @@ export function ChatView({
           );
         } else if (res.room) {
           setActiveDmRoom(res.room);
-          onChannelUrlChange?.('dm', targetUid);
+          setDmPendingTarget({
+            uid: res.room.otherAstralUid || targetUid,
+            name: res.room.title || targetName,
+            avatarUrl: res.room.otherAvatar ?? matchedHunter?.avatarUrl ?? null,
+          });
+          onChannelUrlChange?.('dm', res.room.otherAstralUid || targetUid);
         }
       } catch (err) {
         setRoomError(formatFriendlyFirestoreError(err, 'Unable to open DM room.'));
@@ -308,7 +333,7 @@ export function ChatView({
         setLoadingRoom(false);
       }
     },
-    [firebaseUser, onChannelUrlChange, onToast, state.uid]
+    [firebaseUser, leaderboard, onChannelUrlChange, onToast, state.uid]
   );
 
   useEffect(() => {
@@ -497,28 +522,79 @@ export function ChatView({
     }
   };
 
-  const handleDeleteFirestore = async (msgId: string) => {
-    if (!activeFirestoreRoom) return;
-    try {
-      await deleteFirestoreChatMessage(activeFirestoreRoom.id, msgId);
-    } catch (err) {
-      onToast(formatFriendlyFirestoreError(err, 'Unable to delete message.'));
-    }
-  };
+  const handleDeleteFirestore = useCallback(
+    async (msgId: string) => {
+      if (!activeFirestoreRoom) return;
+      try {
+        await deleteFirestoreChatMessage(activeFirestoreRoom.id, msgId);
+      } catch (err) {
+        onToast(formatFriendlyFirestoreError(err, 'Unable to delete message.'));
+      }
+    },
+    [activeFirestoreRoom, onToast]
+  );
 
-  const handleBlockFromStream = async (msg: DiscordStreamMessage) => {
-    if (!firebaseUser) return;
-    try {
-      await blockPlayerInFirestore(firebaseUser.uid, {
-        firebaseUid: msg.senderFirebaseUid,
-        astralUid: msg.astralUid,
-        displayName: msg.senderName,
-      });
-      onToast(`Blocked ${msg.senderName}.`);
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Unable to block hunter.');
-    }
-  };
+  const handleBlockFromStream = useCallback(
+    async (msg: DiscordStreamMessage) => {
+      if (!firebaseUser) return;
+      try {
+        await blockPlayerInFirestore(firebaseUser.uid, {
+          firebaseUid: msg.senderFirebaseUid,
+          astralUid: msg.astralUid,
+          displayName: msg.senderName,
+        });
+        onToast(`Blocked ${msg.senderName}.`);
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : 'Unable to block hunter.');
+      }
+    },
+    [firebaseUser, onToast]
+  );
+
+  const handleClearMessageSearch = useCallback(() => {
+    setMessageSearchQuery('');
+  }, []);
+
+  const handleQuickStarter = useCallback((prompt: string) => {
+    setDraft(prompt);
+    window.setTimeout(() => composerInputRef.current?.focus(), 10);
+  }, []);
+
+  const handleReplyMessageStream = useCallback((m: DiscordStreamMessage) => {
+    setReplyTarget({
+      id: m.id,
+      senderName: m.senderName,
+      snippet: formatReplySnippet(m.body, 96),
+    });
+    window.setTimeout(() => composerInputRef.current?.focus(), 10);
+  }, []);
+
+  const handleReplyMentionStream = useCallback((name: string) => {
+    const tag = `@${name.trim().replace(/\s+/g, '')} `;
+    setDraft((prev) => `${prev ? `${prev.trimEnd()} ` : ''}${tag}`.slice(0, 500));
+    window.setTimeout(() => composerInputRef.current?.focus(), 10);
+  }, []);
+
+  const handleBlockSenderStream = useCallback(
+    (m: DiscordStreamMessage) => {
+      void handleBlockFromStream(m);
+    },
+    [handleBlockFromStream]
+  );
+
+  const handleReportMessageStream = useCallback(
+    (m: DiscordStreamMessage) => {
+      onToast(`Reported message from ${m.senderName} to Astral moderators.`);
+    },
+    [onToast]
+  );
+
+  const handleDeleteMessageStream = useCallback(
+    (id: string) => {
+      void handleDeleteFirestore(id);
+    },
+    [handleDeleteFirestore]
+  );
 
   const switchChannel = (next: ChatChannelTab) => {
     setChannel(next);
@@ -583,12 +659,67 @@ export function ChatView({
     [firebaseUser?.uid, isFirebaseModerator, messages]
   );
 
+  const dmRecipientUid = activeDmRoom?.otherAstralUid || dmPendingTarget?.uid || undefined;
+
+  const dmLeaderboardMatch = useMemo(
+    () => (dmRecipientUid ? leaderboard.find((h) => h.uid === dmRecipientUid) : undefined),
+    [dmRecipientUid, leaderboard]
+  );
+
+  const dmRecipientCosmetics = useMemo(() => {
+    if (!dmRecipientUid || !playerStyles[dmRecipientUid]) return null;
+    return getEffectivePlayerCosmetics(dmRecipientUid, true, playerStyles);
+  }, [dmRecipientUid, playerStyles]);
+
+  const dmRecipientName =
+    activeDmRoom?.title || dmPendingTarget?.name || dmLeaderboardMatch?.name || 'Direct Messages';
+
+  const dmRecipientAvatar =
+    activeDmRoom?.otherAvatar || dmPendingTarget?.avatarUrl || dmLeaderboardMatch?.avatarUrl || null;
+
+  const dmRecipientSubtitle = useMemo(() => {
+    if (dmLeaderboardMatch) {
+      const rankPart = dmLeaderboardMatch.rankTitle ? ` · ${dmLeaderboardMatch.rankTitle}` : '';
+      return `Lv ${dmLeaderboardMatch.level}${rankPart}`;
+    }
+    if (dmRecipientUid) return 'Tap to view profile';
+    return 'Direct message';
+  }, [dmLeaderboardMatch, dmRecipientUid]);
+
+  const dmRecipientSummary = useMemo(() => {
+    if (channel !== 'dm' || !activeDmRoom) return null;
+    return {
+      uid: dmRecipientUid,
+      name: dmRecipientName,
+      avatarUrl: dmRecipientAvatar,
+      subtitle: dmLeaderboardMatch
+        ? `Rank #${dmLeaderboardMatch.position || '—'} · Lv ${dmLeaderboardMatch.level}${
+            dmLeaderboardMatch.rankTitle ? ` · ${dmLeaderboardMatch.rankTitle}` : ''
+          }`
+        : 'Astral Hunter',
+      styleId: dmRecipientCosmetics?.nameStyleId ?? null,
+      cosmeticsEnabled: Boolean(dmRecipientCosmetics),
+    };
+  }, [
+    activeDmRoom,
+    channel,
+    dmLeaderboardMatch,
+    dmRecipientAvatar,
+    dmRecipientCosmetics,
+    dmRecipientName,
+    dmRecipientUid,
+  ]);
+
+  const composerFloatingAboveNav = Boolean(floatingNavBar && !hideBottomNav);
+
   const headerTitle =
     channel === 'global'
       ? 'Global Realm'
       : channel === 'guild'
         ? myGuild?.name || 'Guild Hall'
-        : activeDmRoom?.title || 'Direct Messages';
+        : activeDmRoom || dmStatusNote
+          ? dmRecipientName
+          : 'Direct Messages';
 
   const headerPrefix = channel === 'dm' ? '@' : '#';
 
@@ -602,14 +733,47 @@ export function ChatView({
           ? `${myGuild.memberCount} members · Rank #${myGuild.rank || '—'}`
           : 'Private squad channel'
         : activeDmRoom
-          ? 'Encrypted direct thread'
+          ? dmRecipientSubtitle
           : `${dmRooms.length} conversation${dmRooms.length === 1 ? '' : 's'}`;
 
-  const showMobileDmDirectory = Boolean(
-    channel === 'dm' && state.signedIn && firebaseUser && !activeDmRoom && !dmStatusNote
+  const inActiveDmThread = Boolean(
+    channel === 'dm' &&
+      state.signedIn &&
+      (activeDmRoom || dmStatusNote || (initialDmTargetUid && loadingRoom))
   );
 
-  const inActiveDmThread = channel === 'dm' && Boolean(activeDmRoom || dmStatusNote);
+  const showMobileDmDirectory = Boolean(
+    channel === 'dm' && state.signedIn && firebaseUser && !inActiveDmThread
+  );
+
+  // Sync active DM thread state up to App so the mobile floating nav bar hides cleanly
+  useEffect(() => {
+    onActiveDmChange?.(inActiveDmThread);
+    return () => {
+      onActiveDmChange?.(false);
+    };
+  }, [inActiveDmThread, onActiveDmChange]);
+
+  // Dismiss DM overflow menu on outside tap or Escape key
+  useEffect(() => {
+    if (!dmMenuOpen) return;
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      if (dmMenuRef.current && !dmMenuRef.current.contains(e.target as Node)) {
+        setDmMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDmMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [dmMenuOpen]);
 
   const canSearchActiveStream = Boolean(
     state.signedIn &&
@@ -620,12 +784,46 @@ export function ChatView({
 
   const handleReturnToDmOverview = () => {
     setActiveDmRoom(null);
+    setDmPendingTarget(null);
     setDmStatusNote(null);
+    setDmMenuOpen(false);
     setReplyTarget(null);
     setAttachedImageUrl(null);
     setMessageSearchOpen(false);
     setMessageSearchQuery('');
+    openedDmTargetRef.current = '';
     onChannelUrlChange?.('dm', null);
+  };
+
+  const handleOpenActiveDmProfile = () => {
+    if (dmRecipientUid) {
+      setDmMenuOpen(false);
+      onOpenPlayer(dmRecipientUid);
+    } else {
+      onToast('Profile link unavailable for this hunter.');
+    }
+  };
+
+  const handleToggleBlockActiveDm = () => {
+    if (!activeDmRoom || !activeDmOtherUid || !firebaseUser) return;
+    setDmMenuOpen(false);
+    if (activeDmMatchedBlock) {
+      void unblockPlayerInFirestore(firebaseUser.uid, activeDmMatchedBlock.uid)
+        .then(() => onToast(`Unblocked ${activeDmRoom.title}.`))
+        .catch((err) => onToast(err instanceof Error ? err.message : 'Unable to unblock.'));
+    } else {
+      void blockPlayerInFirestore(firebaseUser.uid, {
+        firebaseUid: activeDmOtherUid,
+        astralUid: activeDmRoom.otherAstralUid,
+        displayName: activeDmRoom.title,
+        isProtectedStaff: activeDmRoom.otherProtectedStaff,
+      })
+        .then(() => {
+          onToast(`Blocked ${activeDmRoom.title}.`);
+          handleReturnToDmOverview();
+        })
+        .catch((err) => onToast(err instanceof Error ? err.message : 'Unable to block.'));
+    }
   };
 
   const handleHunterStripTap = (hunter: LeaderboardEntry) => {
@@ -824,9 +1022,11 @@ export function ChatView({
   return (
     <div
       className={`relative flex-1 min-h-0 h-full overflow-hidden flex flex-col lg:flex-row bg-transparent text-[var(--ink)] ${
-        floatingNavBar
-          ? 'pb-[calc(76px+env(safe-area-inset-bottom,0px))] md:pb-0'
-          : 'pb-[calc(64px+env(safe-area-inset-bottom,0px))] md:pb-0'
+        hideBottomNav
+          ? 'pb-0'
+          : floatingNavBar
+            ? 'pb-[calc(70px+env(safe-area-inset-bottom,0px))] md:pb-0'
+            : 'pb-[calc(64px+env(safe-area-inset-bottom,0px))] md:pb-0'
       }`}
     >
       {/* Subtle engraved top ambient glow bridging app theme into Chats */}
@@ -999,9 +1199,19 @@ export function ChatView({
                         setChannel('dm');
                         setDmStatusNote(null);
                         setRoomError(null);
+                        setDmMenuOpen(false);
                         setReplyTarget(null);
                         setActiveDmRoom(room);
-                        onChannelUrlChange?.('dm', null);
+                        setDmPendingTarget(
+                          room.otherAstralUid
+                            ? {
+                                uid: room.otherAstralUid,
+                                name: room.title,
+                                avatarUrl: room.otherAvatar ?? null,
+                              }
+                            : null
+                        );
+                        onChannelUrlChange?.('dm', room.otherAstralUid ?? null);
                       }}
                       className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] font-semibold cursor-pointer transition-colors ${
                         selected
@@ -1083,160 +1293,301 @@ export function ChatView({
 
       {/* Main Chat Column */}
       <div className="relative z-10 flex-1 min-w-0 min-h-0 flex flex-col bg-transparent">
-        {/* Mobile Channel Header + Engraved Underline Tabs */}
-        <header className="lg:hidden shrink-0 bg-transparent">
-          <div className="min-h-[52px] px-3.5 py-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              {inActiveDmThread && (
+        {/* Mobile Channel Header — Dedicated Real-DM Header when inside a DM thread */}
+        <header className="lg:hidden shrink-0 pt-[env(safe-area-inset-top,0px)] bg-[var(--bg)]/92 backdrop-blur-xl z-20">
+          {inActiveDmThread ? (
+            <div className="min-h-[58px] px-2.5 py-2 border-b border-[var(--border-soft)]/60 flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1 min-w-0 flex-1">
                 <button
                   type="button"
                   onClick={handleReturnToDmOverview}
-                  aria-label="Back to DMs, Global and Guild chat"
-                  className="inline-flex items-center gap-1 pr-2 py-1 text-xs font-bold text-[var(--gold-ink)] hover:opacity-85 cursor-pointer shrink-0 transition-opacity"
+                  aria-label="Back to Direct Messages"
+                  className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--ink)] hover:bg-[var(--surface)] active:bg-[var(--surface)] cursor-pointer shrink-0 transition-colors"
                 >
-                  <GoldIcon name="back" className="w-4 h-4" />
-                  <span>Back</span>
+                  <ArrowLeft className="w-5 h-5" />
                 </button>
-              )}
-              {renderChannelEmblem()}
-              <div className="min-w-0">
-                <h1 className="text-[15px] font-extrabold text-[var(--ink)] leading-tight truncate">
-                  {headerTitle}
-                </h1>
-                <p className="text-[11px] text-[var(--muted)] leading-tight truncate mt-0.5 tabular-nums">
-                  {headerSubtitle}
-                </p>
+
+                <button
+                  type="button"
+                  onClick={handleOpenActiveDmProfile}
+                  aria-label={`View ${dmRecipientName}'s profile`}
+                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-xl px-1.5 py-1 hover:bg-[var(--surface)]/65 active:bg-[var(--surface)] cursor-pointer transition-colors group"
+                >
+                  <span className="w-10 h-10 rounded-full overflow-hidden bg-[var(--surface)] ring-1 ring-[var(--gold2)]/40 shrink-0">
+                    <PlayerAvatarImg
+                      src={dmRecipientAvatar}
+                      name={dmRecipientName}
+                      className="w-full h-full object-cover"
+                    />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1 min-w-0">
+                      <span className="text-[15px] font-extrabold text-[var(--ink)] leading-tight truncate">
+                        <StyledPlayerName
+                          name={dmRecipientName}
+                          styleId={dmRecipientCosmetics?.nameStyleId}
+                          enabled={Boolean(dmRecipientCosmetics)}
+                          compact
+                        />
+                      </span>
+                      {dmRecipientUid && (
+                        <ChevronRight
+                          className="w-3.5 h-3.5 text-[var(--muted)] group-hover:text-[var(--gold-ink)] shrink-0 transition-colors"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </span>
+                    <span className="block text-[11px] text-[var(--muted)] leading-tight truncate mt-0.5 tabular-nums">
+                      {dmRecipientSubtitle}
+                    </span>
+                  </span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-0.5 shrink-0" ref={dmMenuRef}>
+                {canSearchActiveStream && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDmMenuOpen(false);
+                      setMessageSearchOpen((prev) => {
+                        const next = !prev;
+                        if (!next) setMessageSearchQuery('');
+                        else window.setTimeout(() => messageSearchInputRef.current?.focus(), 40);
+                        return next;
+                      });
+                    }}
+                    aria-label="Search messages in chat"
+                    aria-expanded={messageSearchOpen}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                      messageSearchOpen
+                        ? 'text-[var(--gold-ink)] bg-[var(--surface)]'
+                        : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)]'
+                    }`}
+                  >
+                    <Search className="w-[18px] h-[18px]" />
+                  </button>
+                )}
+
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setDmMenuOpen((v) => !v)}
+                    aria-label="Conversation options"
+                    aria-expanded={dmMenuOpen}
+                    aria-haspopup="menu"
+                    className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer transition-colors"
+                  >
+                    <MoreVertical className="w-[18px] h-[18px]" />
+                  </button>
+
+                  {dmMenuOpen && (
+                    <div
+                      role="menu"
+                      className="absolute right-0 top-full mt-1.5 w-48 rounded-2xl bg-[var(--panel)] border border-[var(--border-soft)] shadow-2xl p-1.5 z-50 space-y-0.5"
+                    >
+                      {dmRecipientUid && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={handleOpenActiveDmProfile}
+                          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer text-left"
+                        >
+                          <UserIcon className="w-4 h-4 text-[var(--gold-ink)] shrink-0" />
+                          <span>View Profile</span>
+                        </button>
+                      )}
+                      {canSearchActiveStream && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setDmMenuOpen(false);
+                            setMessageSearchOpen(true);
+                            window.setTimeout(() => messageSearchInputRef.current?.focus(), 40);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer text-left"
+                        >
+                          <Search className="w-4 h-4 text-[var(--muted)] shrink-0" />
+                          <span>Search in Chat</span>
+                        </button>
+                      )}
+                      {activeDmRoom && activeDmCanBlock && activeDmOtherUid && firebaseUser && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={handleToggleBlockActiveDm}
+                          className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-[var(--surface)] cursor-pointer text-left ${
+                            activeDmMatchedBlock ? 'text-[var(--gold-ink)]' : 'text-[var(--bad)]'
+                          }`}
+                        >
+                          {activeDmMatchedBlock ? (
+                            <ShieldCheck className="w-4 h-4 shrink-0" />
+                          ) : (
+                            <ShieldBan className="w-4 h-4 shrink-0" />
+                          )}
+                          <span>{activeDmMatchedBlock ? 'Unblock Hunter' : 'Block Hunter'}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
+          ) : (
+            <>
+              <div className="min-h-[52px] px-3.5 py-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {renderChannelEmblem()}
+                  <div className="min-w-0">
+                    <h1 className="text-[15px] font-extrabold text-[var(--ink)] leading-tight truncate">
+                      {headerTitle}
+                    </h1>
+                    <p className="text-[11px] text-[var(--muted)] leading-tight truncate mt-0.5 tabular-nums">
+                      {headerSubtitle}
+                    </p>
+                  </div>
+                </div>
 
-            <div className="flex items-center gap-1 shrink-0">
-              {canSearchActiveStream && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMessageSearchOpen((prev) => {
-                      const next = !prev;
-                      if (!next) setMessageSearchQuery('');
-                      else window.setTimeout(() => messageSearchInputRef.current?.focus(), 40);
-                      return next;
-                    });
-                  }}
-                  aria-label="Search messages in channel"
-                  aria-expanded={messageSearchOpen}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer transition-colors ${
-                    messageSearchOpen
-                      ? 'text-[var(--gold-ink)]'
-                      : 'text-[var(--muted)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  <GoldIcon name="search" className="w-4 h-4" />
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setRosterOpenMobile(true)}
-                aria-label="Open Realm Roster and Guide"
-                className="inline-flex items-center gap-1.5 px-2 h-10 rounded-xl text-xs font-bold text-[var(--ink)] hover:text-[var(--gold-ink)] cursor-pointer transition-colors"
-              >
-                <GoldIcon name="user" className="w-4 h-4 text-[var(--gold-ink)]" />
-                <span>Roster</span>
-              </button>
-
-              {channel === 'dm' && activeDmRoom && activeDmCanBlock && activeDmOtherUid && firebaseUser && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (activeDmMatchedBlock) {
-                      void unblockPlayerInFirestore(firebaseUser.uid, activeDmMatchedBlock.uid)
-                        .then(() => onToast(`Unblocked ${activeDmRoom.title}.`))
-                        .catch((err) => onToast(err instanceof Error ? err.message : 'Unable to unblock.'));
-                    } else {
-                      void blockPlayerInFirestore(firebaseUser.uid, {
-                        firebaseUid: activeDmOtherUid,
-                        astralUid: activeDmRoom.otherAstralUid,
-                        displayName: activeDmRoom.title,
-                        isProtectedStaff: activeDmRoom.otherProtectedStaff,
-                      })
-                        .then(() => {
-                          onToast(`Blocked ${activeDmRoom.title}.`);
-                          setActiveDmRoom(null);
-                        })
-                        .catch((err) => onToast(err instanceof Error ? err.message : 'Unable to block.'));
-                    }
-                  }}
-                  className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--bad)] cursor-pointer"
-                >
-                  {activeDmMatchedBlock ? 'Unblock' : 'Block'}
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Mobile 3-Section Engraved Tabs (zero outer pill box) */}
-          <div
-            className="grid grid-cols-3 border-b border-[var(--border-soft)]/50 px-2"
-            role="tablist"
-            aria-label="Chat sections"
-          >
-            {(
-              [
-                { id: 'global', label: 'Global' },
-                { id: 'dms', tabId: 'dm', label: dmRooms.length > 0 ? `DMs (${dmRooms.length})` : 'DMs' },
-                { id: 'guild', label: 'Guild Chat' },
-              ] as const
-            ).map((item) => {
-              const tabId = 'tabId' in item ? item.tabId : item.id;
-              const active = channel === tabId;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => switchChannel(tabId)}
-                  className={`relative min-h-[40px] px-2 text-xs font-bold whitespace-nowrap truncate cursor-pointer transition-colors ${
-                    active
-                      ? 'text-[var(--gold-ink)]'
-                      : 'text-[var(--muted)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  {item.label}
-                  {active && (
-                    <span
-                      className="absolute bottom-0 inset-x-4 h-[2px] rounded-full gold-fill"
-                      aria-hidden="true"
-                    />
+                <div className="flex items-center gap-1 shrink-0">
+                  {canSearchActiveStream && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMessageSearchOpen((prev) => {
+                          const next = !prev;
+                          if (!next) setMessageSearchQuery('');
+                          else window.setTimeout(() => messageSearchInputRef.current?.focus(), 40);
+                          return next;
+                        });
+                      }}
+                      aria-label="Search messages in channel"
+                      aria-expanded={messageSearchOpen}
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer transition-colors ${
+                        messageSearchOpen
+                          ? 'text-[var(--gold-ink)]'
+                          : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      <GoldIcon name="search" className="w-4 h-4" />
+                    </button>
                   )}
-                </button>
-              );
-            })}
-          </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setRosterOpenMobile(true)}
+                    aria-label="Open Realm Roster and Guide"
+                    className="inline-flex items-center gap-1.5 px-2 h-10 rounded-xl text-xs font-bold text-[var(--ink)] hover:text-[var(--gold-ink)] cursor-pointer transition-colors"
+                  >
+                    <GoldIcon name="user" className="w-4 h-4 text-[var(--gold-ink)]" />
+                    <span>Roster</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Mobile 3-Section Engraved Tabs (hidden inside active DMs) */}
+              <div
+                className="grid grid-cols-3 border-b border-[var(--border-soft)]/50 px-2"
+                role="tablist"
+                aria-label="Chat sections"
+              >
+                {(
+                  [
+                    { id: 'global', label: 'Global' },
+                    { id: 'dms', tabId: 'dm', label: dmRooms.length > 0 ? `DMs (${dmRooms.length})` : 'DMs' },
+                    { id: 'guild', label: 'Guild Chat' },
+                  ] as const
+                ).map((item) => {
+                  const tabId = 'tabId' in item ? item.tabId : item.id;
+                  const active = channel === tabId;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => switchChannel(tabId)}
+                      className={`relative min-h-[40px] px-2 text-xs font-bold whitespace-nowrap truncate cursor-pointer transition-colors ${
+                        active
+                          ? 'text-[var(--gold-ink)]'
+                          : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      {item.label}
+                      {active && (
+                        <span
+                          className="absolute bottom-0 inset-x-4 h-[2px] rounded-full gold-fill"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </header>
 
         {/* Desktop Channel Top Header */}
-        <header className="hidden lg:flex h-14 px-5 border-b border-[var(--border-soft)]/50 bg-transparent items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            {inActiveDmThread && (
+        <header className="hidden lg:flex h-14 px-5 border-b border-[var(--border-soft)]/50 bg-[var(--bg)]/85 backdrop-blur-xl items-center justify-between gap-4 shrink-0 z-20">
+          {inActiveDmThread ? (
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={handleReturnToDmOverview}
-                aria-label="Back to DMs, Global and Guild chat"
-                className="inline-flex items-center gap-1 pr-2 py-1 text-xs font-bold text-[var(--gold-ink)] hover:opacity-85 cursor-pointer shrink-0 transition-opacity"
+                aria-label="Back to Direct Messages"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer shrink-0 transition-colors"
               >
-                <GoldIcon name="back" className="w-3.5 h-3.5" />
-                <span>Back</span>
+                <ArrowLeft className="w-4 h-4" />
               </button>
-            )}
-            {renderChannelEmblem()}
-            <div className="min-w-0 flex items-baseline gap-2.5">
-              <h1 className="text-sm font-extrabold text-[var(--ink)] truncate">{headerTitle}</h1>
-              <span className="text-[var(--muted)] opacity-40" aria-hidden="true">·</span>
-              <span className="text-xs text-[var(--muted)] truncate tabular-nums">{headerSubtitle}</span>
+              <button
+                type="button"
+                onClick={handleOpenActiveDmProfile}
+                aria-label={`View ${dmRecipientName}'s profile`}
+                className="flex items-center gap-2.5 min-w-0 px-2 py-1 rounded-xl hover:bg-[var(--surface)]/70 cursor-pointer transition-colors group text-left"
+              >
+                <span className="w-9 h-9 rounded-full overflow-hidden bg-[var(--surface)] ring-1 ring-[var(--gold2)]/40 shrink-0">
+                  <PlayerAvatarImg
+                    src={dmRecipientAvatar}
+                    name={dmRecipientName}
+                    className="w-full h-full object-cover"
+                  />
+                </span>
+                <span className="min-w-0">
+                  <span className="flex items-center gap-1 min-w-0">
+                    <span className="text-sm font-extrabold text-[var(--ink)] truncate">
+                      <StyledPlayerName
+                        name={dmRecipientName}
+                        styleId={dmRecipientCosmetics?.nameStyleId}
+                        enabled={Boolean(dmRecipientCosmetics)}
+                        compact
+                      />
+                    </span>
+                    {dmRecipientUid && (
+                      <ChevronRight
+                        className="w-3.5 h-3.5 text-[var(--muted)] group-hover:text-[var(--gold-ink)] shrink-0 transition-colors"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </span>
+                  <span className="block text-[11px] text-[var(--muted)] truncate tabular-nums">
+                    {dmRecipientSubtitle}
+                  </span>
+                </span>
+              </button>
             </div>
-          </div>
+          ) : (
+            <div className="flex items-center gap-3 min-w-0">
+              {renderChannelEmblem()}
+              <div className="min-w-0 flex items-baseline gap-2.5">
+                <h1 className="text-sm font-extrabold text-[var(--ink)] truncate">{headerTitle}</h1>
+                <span className="text-[var(--muted)] opacity-40" aria-hidden="true">·</span>
+                <span className="text-xs text-[var(--muted)] truncate tabular-nums">{headerSubtitle}</span>
+              </div>
+            </div>
+          )}
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {canSearchActiveStream && (
               <button
                 type="button"
@@ -1261,49 +1612,44 @@ export function ChatView({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                if (typeof window !== 'undefined' && window.innerWidth >= 1280) {
-                  setRosterOpenDesktop((v) => !v);
-                } else {
-                  setRosterOpenMobile((v) => !v);
-                }
-              }}
-              aria-label="Toggle Realm Roster panel"
-              aria-pressed={rosterOpenDesktop || rosterOpenMobile}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
-                rosterOpenDesktop
-                  ? 'text-[var(--gold-ink)]'
-                  : 'text-[var(--muted)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <GoldIcon name="user" className="w-3.5 h-3.5" />
-              <span>Roster</span>
-            </button>
+            {inActiveDmThread && dmRecipientUid && (
+              <button
+                type="button"
+                onClick={handleOpenActiveDmProfile}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[var(--muted)] hover:text-[var(--gold-ink)] hover:bg-[var(--surface)] cursor-pointer transition-colors whitespace-nowrap"
+              >
+                <UserIcon className="w-3.5 h-3.5" />
+                <span>Profile</span>
+              </button>
+            )}
+
+            {!inActiveDmThread && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== 'undefined' && window.innerWidth >= 1280) {
+                    setRosterOpenDesktop((v) => !v);
+                  } else {
+                    setRosterOpenMobile((v) => !v);
+                  }
+                }}
+                aria-label="Toggle Realm Roster panel"
+                aria-pressed={rosterOpenDesktop || rosterOpenMobile}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                  rosterOpenDesktop
+                    ? 'text-[var(--gold-ink)]'
+                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <GoldIcon name="user" className="w-3.5 h-3.5" />
+                <span>Roster</span>
+              </button>
+            )}
 
             {channel === 'dm' && activeDmRoom && activeDmCanBlock && activeDmOtherUid && firebaseUser && (
               <button
                 type="button"
-                onClick={() => {
-                  if (activeDmMatchedBlock) {
-                    void unblockPlayerInFirestore(firebaseUser.uid, activeDmMatchedBlock.uid)
-                      .then(() => onToast(`Unblocked ${activeDmRoom.title}.`))
-                      .catch((err) => onToast(err instanceof Error ? err.message : 'Unable to unblock.'));
-                  } else {
-                    void blockPlayerInFirestore(firebaseUser.uid, {
-                      firebaseUid: activeDmOtherUid,
-                      astralUid: activeDmRoom.otherAstralUid,
-                      displayName: activeDmRoom.title,
-                      isProtectedStaff: activeDmRoom.otherProtectedStaff,
-                    })
-                      .then(() => {
-                        onToast(`Blocked ${activeDmRoom.title}.`);
-                        setActiveDmRoom(null);
-                      })
-                      .catch((err) => onToast(err instanceof Error ? err.message : 'Unable to block.'));
-                  }
-                }}
+                onClick={handleToggleBlockActiveDm}
                 className="px-3 py-1.5 rounded-xl bg-[var(--surface)] hover:bg-rose-500/15 border border-[var(--border-soft)] hover:border-rose-400/40 text-xs font-semibold text-[var(--muted)] hover:text-[var(--bad)] cursor-pointer shrink-0 transition-colors whitespace-nowrap"
               >
                 {activeDmMatchedBlock ? 'Unblock Hunter' : 'Block Hunter'}
@@ -1432,17 +1778,6 @@ export function ChatView({
                     </div>
                   </div>
                 </div>
-
-                <DiscordComposer
-                  draft=""
-                  onChangeDraft={() => {}}
-                  onSend={() => {}}
-                  disabled
-                  lockedActionLabel="Sign in"
-                  onLockedAction={onRequireLogin}
-                  placeholder={`Sign in to message ${headerTitle}...`}
-                  ariaLabel={`Sign in to message ${headerTitle}`}
-                />
               </>
             ) : channel === 'guild' ? (
               myGuild ? (
@@ -1453,8 +1788,9 @@ export function ChatView({
                   guildCrestUrl={myGuildCrest}
                   playerStyles={playerStyles}
                   searchQuery={messageSearchQuery}
-                  onClearSearch={() => setMessageSearchQuery('')}
+                  onClearSearch={handleClearMessageSearch}
                   embedded
+                  floatingAboveNav={composerFloatingAboveNav}
                   onRequireLogin={onRequireLogin}
                   onOpenPlayer={onOpenPlayer}
                   onToast={onToast}
@@ -1536,21 +1872,6 @@ export function ChatView({
                     </div>
                   </div>
                 </div>
-
-                <DiscordComposer
-                  draft=""
-                  onChangeDraft={() => {}}
-                  onSend={() => {}}
-                  disabled
-                  lockedActionLabel={isBusyConnecting ? 'Connecting...' : 'Join Chat'}
-                  onLockedAction={() => void handleConnectAnonymous()}
-                  placeholder={
-                    autoConnectingCloud || connectingAnon
-                      ? `Connecting to ${headerTitle}...`
-                      : `Tap Join Chat to message ${headerTitle}...`
-                  }
-                  ariaLabel={`Connect Cloud Chat to message ${headerTitle}`}
-                />
               </>
             ) : showMobileDmDirectory ? (
               /* DM People Directory & Search Stage */
@@ -1625,13 +1946,23 @@ export function ChatView({
                           onClick={() => {
                             setDmStatusNote(null);
                             setRoomError(null);
+                            setDmMenuOpen(false);
                             setActiveDmRoom(room);
-                            onChannelUrlChange?.('dm', null);
+                            setDmPendingTarget(
+                              room.otherAstralUid
+                                ? {
+                                    uid: room.otherAstralUid,
+                                    name: room.title,
+                                    avatarUrl: room.otherAvatar ?? null,
+                                  }
+                                : null
+                            );
+                            onChannelUrlChange?.('dm', room.otherAstralUid ?? null);
                           }}
                           className="w-full rounded-2xl bg-[var(--card)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] px-3.5 py-3 flex items-center justify-between gap-3 cursor-pointer transition-colors"
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <span className="w-10 h-10 rounded-full overflow-hidden bg-[var(--surface)] shrink-0">
+                            <span className="w-11 h-11 rounded-full overflow-hidden bg-[var(--surface)] ring-1 ring-[var(--border-soft)] shrink-0">
                               <PlayerAvatarImg
                                 src={room.otherAvatar}
                                 name={room.title}
@@ -1641,13 +1972,16 @@ export function ChatView({
                             <div className="min-w-0 text-left">
                               <div className="text-sm font-bold text-[var(--ink)] truncate">{room.title}</div>
                               <div className="text-[11px] text-[var(--muted)] truncate">
-                                Tap to open encrypted thread
+                                Tap to open conversation
                               </div>
                             </div>
                           </div>
-                          <span className="text-[11px] text-[var(--muted)] tabular-nums shrink-0">
-                            {formatDiscordCompactTime(room.updatedAtMs)}
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="text-[11px] text-[var(--muted)] tabular-nums">
+                              {formatDiscordCompactTime(room.updatedAtMs)}
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 text-[var(--muted)]/60" aria-hidden="true" />
+                          </div>
                         </button>
                       ))
                     )}
@@ -1667,6 +2001,8 @@ export function ChatView({
                         : 'Pick a conversation from the DM list or search any hunter by name or UID.'
                   }
                   channelCrestUrl={channel === 'dm' && activeDmRoom ? activeDmRoom.otherAvatar : null}
+                  dmMode={Boolean(channel === 'dm' && activeDmRoom)}
+                  dmRecipient={dmRecipientSummary}
                   roomId={activeFirestoreRoom?.id}
                   myFirebaseUid={firebaseUser?.uid}
                   myAstralUid={state.uid}
@@ -1681,7 +2017,7 @@ export function ChatView({
                   }
                   emptyPrompt="No messages here yet. Drop an emote or say hello!"
                   searchQuery={messageSearchQuery}
-                  onClearSearch={() => setMessageSearchQuery('')}
+                  onClearSearch={handleClearMessageSearch}
                   quickStarters={
                     activeFirestoreRoom
                       ? channel === 'dm'
@@ -1689,10 +2025,7 @@ export function ChatView({
                         : GLOBAL_STARTERS
                       : undefined
                   }
-                  onQuickStarter={(prompt) => {
-                    setDraft(prompt);
-                    window.setTimeout(() => composerInputRef.current?.focus(), 10);
-                  }}
+                  onQuickStarter={handleQuickStarter}
                   playerStyles={playerStyles}
                   currentPlayerName={state.settings.name}
                   chatStyle={state.settings.chatStyle}
@@ -1702,56 +2035,46 @@ export function ChatView({
                   blurChatImages={state.settings.blurChatImages}
                   blockedSenderKeys={blockedKeysSet}
                   onOpenPlayer={onOpenPlayer}
-                  onReplyMessage={(m) => {
-                    setReplyTarget({
-                      id: m.id,
-                      senderName: m.senderName,
-                      snippet: formatReplySnippet(m.body, 96),
-                    });
-                    window.setTimeout(() => composerInputRef.current?.focus(), 10);
-                  }}
-                  onReplyMention={(name) => {
-                    const tag = `@${name.trim().replace(/\s+/g, '')} `;
-                    setDraft((prev) => `${prev ? `${prev.trimEnd()} ` : ''}${tag}`.slice(0, 500));
-                    window.setTimeout(() => composerInputRef.current?.focus(), 10);
-                  }}
-                  onBlockSender={(m) => void handleBlockFromStream(m)}
-                  onReportMessage={(m) =>
-                    onToast(`Reported message from ${m.senderName} to Astral moderators.`)
-                  }
-                  onDeleteMessage={(id) => void handleDeleteFirestore(id)}
+                  onReplyMessage={handleReplyMessageStream}
+                  onReplyMention={handleReplyMentionStream}
+                  onBlockSender={handleBlockSenderStream}
+                  onReportMessage={handleReportMessageStream}
+                  onDeleteMessage={handleDeleteMessageStream}
                   endRef={messagesEndRef}
                 />
 
-                <DiscordComposer
-                  draft={draft}
-                  onChangeDraft={setDraft}
-                  onSend={() => void handleSendFirestore()}
-                  disabled={!activeFirestoreRoom}
-                  sending={sending}
-                  enterToSend={state.settings.enterToSend}
-                  allowImages={channel === 'global'}
-                  attachedImageUrl={attachedImageUrl}
-                  uploadingImage={uploadingImage}
-                  onPickImageFile={handlePickImageFile}
-                  onAttachImageUrl={(url) => setAttachedImageUrl(url)}
-                  onClearImage={() => setAttachedImageUrl(null)}
-                  replyTarget={replyTarget}
-                  onClearReply={() => setReplyTarget(null)}
-                  placeholder={
-                    activeFirestoreRoom
-                      ? `Message ${headerTitle}`
-                      : 'Select a hunter to start messaging...'
-                  }
-                  ariaLabel={`Message ${headerTitle}`}
-                  inputRef={composerInputRef}
-                />
+                {(activeFirestoreRoom || channel === 'global') && (
+                  <DiscordComposer
+                    draft={draft}
+                    onChangeDraft={setDraft}
+                    onSend={() => void handleSendFirestore()}
+                    disabled={!activeFirestoreRoom}
+                    sending={sending}
+                    enterToSend={state.settings.enterToSend}
+                    allowImages={channel === 'global'}
+                    attachedImageUrl={attachedImageUrl}
+                    uploadingImage={uploadingImage}
+                    onPickImageFile={handlePickImageFile}
+                    onAttachImageUrl={setAttachedImageUrl}
+                    onClearImage={() => setAttachedImageUrl(null)}
+                    replyTarget={replyTarget}
+                    onClearReply={() => setReplyTarget(null)}
+                    placeholder={
+                      activeFirestoreRoom
+                        ? `Message ${headerTitle}`
+                        : 'Connecting to channel...'
+                    }
+                    ariaLabel={`Message ${headerTitle}`}
+                    inputRef={composerInputRef}
+                    floatingAboveNav={composerFloatingAboveNav}
+                  />
+                )}
               </>
             )}
           </div>
 
-          {/* Desktop Right Realm Roster & Guide Panel (xl+) */}
-          {rosterOpenDesktop && (
+          {/* Desktop Right Realm Roster & Guide Panel (xl+, hidden inside active DM threads for focused 1-on-1 chat) */}
+          {rosterOpenDesktop && !inActiveDmThread && (
             <aside className="hidden xl:flex w-[268px] shrink-0 flex-col border-l border-[var(--border-soft)]/50 bg-transparent overflow-y-auto p-4">
               {renderRosterContent(false)}
             </aside>

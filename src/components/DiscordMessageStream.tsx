@@ -42,11 +42,22 @@ export interface DiscordStreamMessage {
   canDelete: boolean;
 }
 
+export interface DmRecipientSummary {
+  uid?: string;
+  name: string;
+  avatarUrl?: string | null;
+  subtitle?: string | null;
+  styleId?: string | null;
+  cosmeticsEnabled?: boolean;
+}
+
 interface DiscordMessageStreamProps {
   channelTitle: string;
   channelPrefix: '#' | '@';
   channelDescription: string;
   channelCrestUrl?: string | null;
+  dmMode?: boolean;
+  dmRecipient?: DmRecipientSummary | null;
   roomId?: string;
   myFirebaseUid?: string | null;
   myAstralUid?: string | null;
@@ -79,7 +90,7 @@ interface DiscordMessageStreamProps {
 
 const QUICK_REACTION_EMOJIS = ['🔥', '❤️', '😂', '🥺', '👍', '✨'];
 
-function EmoteInlineImage({
+const EmoteInlineImage = React.memo(function EmoteInlineImage({
   url,
   urlLarge,
   name,
@@ -111,6 +122,7 @@ function EmoteInlineImage({
       title={`:${name}:`}
       referrerPolicy="no-referrer"
       loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
       className={
         jumbo
@@ -119,7 +131,7 @@ function EmoteInlineImage({
       }
     />
   );
-}
+});
 
 function SpoilerSpan({ children }: { children: React.ReactNode }) {
   const [revealed, setRevealed] = useState(false);
@@ -240,7 +252,7 @@ function renderInlineNodes(
   });
 }
 
-function MessageReactionBar({
+const MessageReactionBar = React.memo(function MessageReactionBar({
   roomId,
   messageId,
   myFirebaseUid,
@@ -279,7 +291,7 @@ function MessageReactionBar({
       ))}
     </div>
   );
-}
+});
 
 function formatReadableCopyText(body: string): string {
   return body.replace(
@@ -288,11 +300,13 @@ function formatReadableCopyText(body: string): string {
   );
 }
 
-export function DiscordMessageStream({
+export const DiscordMessageStream = React.memo(function DiscordMessageStream({
   channelTitle,
   channelPrefix,
   channelDescription,
   channelCrestUrl,
+  dmMode = false,
+  dmRecipient = null,
   roomId,
   myFirebaseUid,
   myAstralUid,
@@ -329,6 +343,7 @@ export function DiscordMessageStream({
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [showJumpToBottom, setShowJumpToBottom] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const isNearBottomRef = useRef(true);
 
   const visibleMessages = useMemo(() => {
     const unblocked =
@@ -365,10 +380,31 @@ export function DiscordMessageStream({
     const el = scrollContainerRef.current;
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isNearBottomRef.current = distanceFromBottom <= 140;
     setShowJumpToBottom(distanceFromBottom > 160);
   };
 
+  // Pin latest message directly above the composer as the soft keyboard resizes the pane
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let lastHeight = el.clientHeight;
+    const ro = new ResizeObserver(() => {
+      const nextHeight = el.clientHeight;
+      if (nextHeight !== lastHeight) {
+        const shrank = nextHeight < lastHeight;
+        lastHeight = nextHeight;
+        if (shrank && isNearBottomRef.current) {
+          el.scrollTop = el.scrollHeight;
+        }
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const jumpToLatest = () => {
+    isNearBottomRef.current = true;
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   };
 
@@ -377,7 +413,7 @@ export function DiscordMessageStream({
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="flex-1 min-h-0 overflow-y-auto bg-transparent flex flex-col justify-between"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-transparent flex flex-col justify-between"
       >
         <div className="flex-1 flex flex-col justify-end py-3">
           {statusNote ? (
@@ -415,34 +451,83 @@ export function DiscordMessageStream({
             </div>
           ) : (
             <>
-              {/* Channel Intro Welcome Block */}
+              {/* Channel Intro Welcome Block / Real 1-on-1 DM Profile Card */}
               {!searchQuery.trim() ? (
-                <div className="px-4 sm:px-6 pt-3 pb-4 border-b border-[var(--border-soft)] mb-2">
-                  <div className="flex items-center gap-3.5">
-                    {channelCrestUrl ? (
-                      <img
-                        src={channelCrestUrl}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        className="w-12 h-12 rounded-2xl object-cover border border-[var(--gold2)]/35 shrink-0"
+                dmMode && dmRecipient ? (
+                  <div className="px-5 pt-7 pb-5 text-center flex flex-col items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (dmRecipient.uid && onOpenPlayer) {
+                          onOpenPlayer(dmRecipient.uid);
+                        }
+                      }}
+                      disabled={!dmRecipient.uid || !onOpenPlayer}
+                      aria-label={`View ${dmRecipient.name}'s profile`}
+                      className="w-20 h-20 rounded-full overflow-hidden bg-[var(--surface)] ring-2 ring-[var(--gold2)]/40 shadow-[0_10px_28px_rgba(0,0,0,0.45)] cursor-pointer hover:brightness-110 transition-all disabled:cursor-default"
+                    >
+                      <PlayerAvatarImg
+                        src={dmRecipient.avatarUrl}
+                        name={dmRecipient.name}
+                        className="w-full h-full object-cover"
                       />
-                    ) : (
-                      <div className="w-12 h-12 rounded-2xl bg-[var(--gold2)]/15 border border-[var(--gold2)]/35 flex items-center justify-center text-xl font-extrabold text-[var(--gold-ink)] shrink-0">
-                        {channelPrefix}
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <h2 className="text-base sm:text-lg font-extrabold text-[var(--ink)] tracking-tight">
-                        {channelPrefix === '#'
-                          ? `Welcome to #${channelTitle}`
-                          : `Direct conversation with ${channelTitle}`}
+                    </button>
+                    <div className="space-y-0.5 max-w-xs">
+                      <h2 className="text-lg font-extrabold text-[var(--ink)] tracking-tight leading-snug">
+                        <StyledPlayerName
+                          name={dmRecipient.name}
+                          styleId={dmRecipient.styleId ?? undefined}
+                          enabled={Boolean(dmRecipient.cosmeticsEnabled)}
+                          compact
+                        />
                       </h2>
-                      <p className="text-xs text-[var(--muted)] mt-0.5 leading-relaxed">
-                        {channelDescription}
-                      </p>
+                      {dmRecipient.subtitle && (
+                        <p className="text-xs text-[var(--muted)] tabular-nums">
+                          {dmRecipient.subtitle}
+                        </p>
+                      )}
+                    </div>
+                    {dmRecipient.uid && onOpenPlayer && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenPlayer(dmRecipient.uid!)}
+                        className="px-4 py-1.5 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] hover:border-[var(--gold2)]/45 text-xs font-bold text-[var(--ink)] cursor-pointer transition-colors"
+                      >
+                        View Profile
+                      </button>
+                    )}
+                    <p className="text-[11px] text-[var(--muted)]/85 max-w-xs leading-relaxed pt-1">
+                      Private messages stay on this device unless linked to Google in Settings.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="px-4 sm:px-6 pt-3 pb-4 border-b border-[var(--border-soft)] mb-2">
+                    <div className="flex items-center gap-3.5">
+                      {channelCrestUrl ? (
+                        <img
+                          src={channelCrestUrl}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="w-12 h-12 rounded-2xl object-cover border border-[var(--gold2)]/35 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-12 h-12 rounded-2xl bg-[var(--gold2)]/15 border border-[var(--gold2)]/35 flex items-center justify-center text-xl font-extrabold text-[var(--gold-ink)] shrink-0">
+                          {channelPrefix}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <h2 className="text-base sm:text-lg font-extrabold text-[var(--ink)] tracking-tight">
+                          {channelPrefix === '#'
+                            ? `Welcome to #${channelTitle}`
+                            : `Direct conversation with ${channelTitle}`}
+                        </h2>
+                        <p className="text-xs text-[var(--muted)] mt-0.5 leading-relaxed">
+                          {channelDescription}
+                        </p>
+                      </div>
                     </div>
                   </div>
-                </div>
+                )
               ) : (
                 <div className="mx-3 sm:mx-5 mb-2 px-3.5 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--border-soft)] flex items-center justify-between gap-2 text-xs">
                   <span className="text-[var(--muted)] truncate">
@@ -518,7 +603,7 @@ export function DiscordMessageStream({
                         msg.body.toLowerCase().includes(myMentionNeedle)
                     );
                     const isReactionLive = Boolean(
-                      roomId && myFirebaseUid && idx >= Math.max(0, visibleMessages.length - 30)
+                      roomId && myFirebaseUid && idx >= Math.max(0, visibleMessages.length - 15)
                     );
                     const canBlockThisSender = Boolean(
                       onBlockSender &&
@@ -621,6 +706,242 @@ export function DiscordMessageStream({
                         )}
                       </>
                     );
+
+                    const nextMsg = idx < visibleMessages.length - 1 ? visibleMessages[idx + 1] : null;
+                    const isLastInDmGroup =
+                      !nextMsg ||
+                      !isSameCalendarDay(msg.createdAtMs, nextMsg.createdAtMs) ||
+                      Boolean(nextMsg.replyToSender) ||
+                      !shouldGroupChatMessages(msg, nextMsg);
+
+                    if (dmMode) {
+                      return (
+                        <React.Fragment key={msg.id}>
+                          {showDayDivider && (
+                            <div className="flex items-center justify-center px-4 my-4 select-none">
+                              <span className="px-3 py-1 rounded-full bg-[var(--panel2)]/90 border border-[var(--border-soft)] text-[11px] font-semibold text-[var(--muted)] tabular-nums">
+                                {formatDiscordDayDivider(msg.createdAtMs)}
+                              </span>
+                            </div>
+                          )}
+
+                          <div
+                            onClick={() =>
+                              setActiveMobileActionsId((prevId) => (prevId === msg.id ? null : msg.id))
+                            }
+                            className={`group relative px-3 sm:px-5 flex flex-col ${
+                              isOwnMessage ? 'items-end' : 'items-start'
+                            } ${grouped ? 'mt-1' : 'mt-2.5'}`}
+                          >
+                            <div
+                              className={`relative flex items-end gap-2 max-w-[84%] sm:max-w-[72%] ${
+                                isOwnMessage ? 'flex-row-reverse' : 'flex-row'
+                              }`}
+                            >
+                              {!isOwnMessage && (
+                                <div className="w-7 h-7 shrink-0">
+                                  {isLastInDmGroup ? (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        const targetUid = msg.astralUid || dmRecipient?.uid;
+                                        if (targetUid && onOpenPlayer) {
+                                          onOpenPlayer(targetUid);
+                                        }
+                                      }}
+                                      aria-label={`View ${msg.senderName}'s profile`}
+                                      className="w-7 h-7 rounded-full overflow-hidden bg-[var(--surface)] cursor-pointer hover:brightness-110"
+                                    >
+                                      <PlayerAvatarImg
+                                        src={msg.senderAvatar || dmRecipient?.avatarUrl}
+                                        name={msg.senderName}
+                                        className="w-full h-full object-cover"
+                                      />
+                                    </button>
+                                  ) : null}
+                                </div>
+                              )}
+
+                              <div
+                                className={`relative min-w-0 px-3.5 py-2 border transition-colors ${
+                                  isOwnMessage
+                                    ? `bg-[color-mix(in_srgb,var(--gold2)_16%,var(--panel2))] border-[var(--gold2)]/35 ${
+                                        grouped ? 'rounded-2xl rounded-tr-md' : 'rounded-2xl'
+                                      } ${isLastInDmGroup ? 'rounded-br-sm' : 'rounded-br-md'}`
+                                    : `bg-[var(--card)] border-[var(--border-soft)] ${
+                                        grouped ? 'rounded-2xl rounded-tl-md' : 'rounded-2xl'
+                                      } ${isLastInDmGroup ? 'rounded-bl-sm' : 'rounded-bl-md'}`
+                                }`}
+                              >
+                                {/* Desktop Hover Action Toolbar */}
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  className={`hidden lg:flex opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity absolute -top-8 z-10 items-center rounded-xl bg-[var(--panel)]/95 backdrop-blur-md border border-[var(--border-soft)] shadow-xl overflow-visible ${
+                                    isOwnMessage ? 'right-0' : 'left-0'
+                                  }`}
+                                >
+                                  {roomId && myFirebaseUid && (
+                                    <div className="relative">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setReactPickerMsgId((prev) => (prev === msg.id ? null : msg.id))
+                                        }
+                                        title="Add reaction"
+                                        aria-label="Add reaction"
+                                        className="px-2 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
+                                      >
+                                        ☺
+                                      </button>
+                                      {reactPickerMsgId === msg.id && (
+                                        <div
+                                          className={`absolute bottom-full mb-1.5 flex items-center gap-1 px-2 py-1 rounded-xl bg-[var(--panel)] border border-[var(--border-soft)] shadow-2xl z-20 ${
+                                            isOwnMessage ? 'right-0' : 'left-0'
+                                          }`}
+                                        >
+                                          {QUICK_REACTION_EMOJIS.map((em) => (
+                                            <button
+                                              key={em}
+                                              type="button"
+                                              onClick={() => {
+                                                setReactPickerMsgId(null);
+                                                void toggleFirestoreReaction(
+                                                  roomId,
+                                                  msg.id,
+                                                  myFirebaseUid,
+                                                  em
+                                                );
+                                              }}
+                                              className="w-7 h-7 rounded-lg hover:bg-[var(--surface)] flex items-center justify-center text-sm cursor-pointer"
+                                            >
+                                              {em}
+                                            </button>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (onReplyMessage) onReplyMessage(msg);
+                                      else onReplyMention(msg.senderName);
+                                    }}
+                                    className="px-2 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
+                                  >
+                                    Reply
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopy(msg)}
+                                    className="px-2 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
+                                  >
+                                    {copiedId === msg.id ? 'Copied' : 'Copy'}
+                                  </button>
+                                  {msg.canDelete && onDeleteMessage && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onDeleteMessage(msg.id)}
+                                      title="Delete message"
+                                      aria-label="Delete message"
+                                      className="px-2 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--bad)] hover:bg-[var(--surface)] cursor-pointer"
+                                    >
+                                      ×
+                                    </button>
+                                  )}
+                                </div>
+
+                                {msg.replyToSender && (
+                                  <div className="mb-1.5 pl-2 border-l-2 border-[var(--gold2)]/65 text-[11px] text-[var(--muted)] min-w-0">
+                                    <div className="font-bold text-[var(--gold-ink)] truncate">
+                                      {msg.replyToSender}
+                                    </div>
+                                    <div className="truncate opacity-85">
+                                      {msg.replyToSnippet || 'Original message'}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {renderBodyContent()}
+
+                                <div
+                                  className={`mt-1 text-[10px] tabular-nums select-none ${
+                                    isOwnMessage
+                                      ? 'text-right text-[var(--ink)]/55'
+                                      : 'text-left text-[var(--muted)]/80'
+                                  }`}
+                                >
+                                  {formatDiscordCompactTime(msg.createdAtMs)}
+                                </div>
+                              </div>
+                            </div>
+
+                            {mobileExpanded && (
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className={`lg:hidden mt-1.5 px-2.5 py-2 rounded-2xl bg-[var(--panel)] border border-[var(--border-soft)] shadow-xl flex flex-wrap items-center gap-1.5 max-w-[92%] ${
+                                  isOwnMessage ? 'justify-end' : 'ml-9 justify-start'
+                                }`}
+                              >
+                                {roomId && myFirebaseUid && (
+                                  <div className="flex items-center gap-0.5">
+                                    {QUICK_REACTION_EMOJIS.map((em) => (
+                                      <button
+                                        key={em}
+                                        type="button"
+                                        onClick={() => {
+                                          setActiveMobileActionsId(null);
+                                          void toggleFirestoreReaction(
+                                            roomId,
+                                            msg.id,
+                                            myFirebaseUid,
+                                            em
+                                          );
+                                        }}
+                                        className="w-7 h-7 rounded-lg hover:bg-[var(--surface)] flex items-center justify-center text-sm cursor-pointer"
+                                      >
+                                        {em}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMobileActionsId(null);
+                                    if (onReplyMessage) onReplyMessage(msg);
+                                    else onReplyMention(msg.senderName);
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-[var(--surface)] text-[11px] font-bold text-[var(--ink)] cursor-pointer"
+                                >
+                                  Reply
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopy(msg)}
+                                  className="px-2.5 py-1 rounded-lg bg-[var(--surface)] text-[11px] font-bold text-[var(--ink)] cursor-pointer"
+                                >
+                                  {copiedId === msg.id ? 'Copied' : 'Copy'}
+                                </button>
+                                {msg.canDelete && onDeleteMessage && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setActiveMobileActionsId(null);
+                                      onDeleteMessage(msg.id);
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-[var(--surface)] text-[11px] font-bold text-[var(--bad)] cursor-pointer"
+                                  >
+                                    Delete
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </React.Fragment>
+                      );
+                    }
 
                     return (
                       <React.Fragment key={msg.id}>
@@ -967,4 +1288,4 @@ export function DiscordMessageStream({
       )}
     </div>
   );
-}
+});

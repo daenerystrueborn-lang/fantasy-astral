@@ -10,7 +10,7 @@ export function LaunchLoader({ fadingOut }: LaunchLoaderProps) {
       role="status"
       aria-live="polite"
       aria-label="Loading Astral Fantasy"
-      className={`fixed inset-0 z-[120] bg-[var(--bg)] app-ambient-canvas flex flex-col items-center justify-center px-6 transition-opacity duration-[360ms] ease-out ${
+      className={`fixed inset-0 z-[120] bg-[var(--bg)] app-ambient-canvas flex flex-col items-center justify-center px-6 transition-opacity duration-[160ms] ease-out ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >

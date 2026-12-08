@@ -18,8 +18,8 @@ interface FadeUpProps {
 export function FadeUp({
   children,
   index = 0,
-  stepMs = 55,
-  maxDelayMs = 320,
+  stepMs = 24,
+  maxDelayMs = 120,
   immediate = false,
   as = 'div',
   className = '',
@@ -71,7 +71,7 @@ export function FadeUp({
 
     observer?.observe(node);
     // Guarantee content never remains invisible after fast programmatic jumps or initial settle
-    const fallbackTimer = window.setTimeout(reveal, 650 + delayMs);
+    const fallbackTimer = window.setTimeout(reveal, 260 + delayMs);
 
     return () => {
       observer?.disconnect();

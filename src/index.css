@@ -1369,11 +1369,11 @@ input.gold-range::-webkit-slider-thumb {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/11px no-repeat;
 }
 
-/* Smooth Editorial Fade-Up Motion System (Pure vertical glide, no scale popup) */
+/* Smooth Snappy Fade-Up Motion System (Pure vertical glide, GPU-friendly) */
 @keyframes astralFadeUp {
   0% {
     opacity: 0;
-    transform: translate3d(0, 22px, 0);
+    transform: translate3d(0, 12px, 0);
   }
   100% {
     opacity: 1;
@@ -1384,18 +1384,16 @@ input.gold-range::-webkit-slider-thumb {
 @keyframes astralChatEnter {
   0% {
     opacity: 0;
-    transform: translate3d(0, 24px, 0);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes astralChatPaneEnter {
   0% {
     opacity: 0;
-    transform: translate3d(0, 14px, 0);
+    transform: translate3d(0, 6px, 0);
   }
   100% {
     opacity: 1;
@@ -1404,35 +1402,78 @@ input.gold-range::-webkit-slider-thumb {
 }
 
 .app-screen-enter {
-  animation: astralFadeUp 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: astralFadeUp 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .chat-shell-enter {
-  animation: astralChatEnter 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: astralChatEnter 140ms ease-out both;
 }
 
 .chat-pane-enter {
-  animation: astralChatPaneEnter 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: astralChatPaneEnter 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html[data-chat-locked="true"],
+html[data-chat-locked="true"] body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  height: 100%;
+  touch-action: manipulation;
+}
+
+html[data-keyboard-open="true"] .chat-composer-bar {
+  padding-bottom: 8px;
 }
 
 .fade-up-mount {
   opacity: 0;
-  animation: astralFadeUp 520ms cubic-bezier(0.16, 1, 0.3, 1) var(--fade-delay, 0ms) both;
-  will-change: opacity, transform;
+  animation: astralFadeUp 210ms cubic-bezier(0.16, 1, 0.3, 1) var(--fade-delay, 0ms) both;
 }
 
 .fade-up-reveal {
   opacity: 0;
-  transform: translate3d(0, 22px, 0);
+  transform: translate3d(0, 12px, 0);
   transition:
-    opacity 540ms cubic-bezier(0.16, 1, 0.3, 1) var(--fade-delay, 0ms),
-    transform 540ms cubic-bezier(0.16, 1, 0.3, 1) var(--fade-delay, 0ms);
-  will-change: opacity, transform;
+    opacity 220ms cubic-bezier(0.16, 1, 0.3, 1) var(--fade-delay, 0ms),
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1) var(--fade-delay, 0ms);
 }
 
 .fade-up-reveal.is-visible {
   opacity: 1;
   transform: translate3d(0, 0, 0);
+  will-change: auto;
+}
+
+/* Mobile & touch GPU fast path: eliminate full-screen backdrop-blur readbacks and infinite filter repaints */
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .backdrop-blur-xl,
+  .backdrop-blur-lg,
+  .backdrop-blur-md,
+  .backdrop-blur-sm {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .gold-nt {
+    animation: none !important;
+    filter: none !important;
+    text-shadow: 0 0 8px color-mix(in srgb, var(--g, #e5b94a) 45%, transparent);
+  }
+
+  .gold-nt-glint::after {
+    animation: none !important;
+    display: none;
+  }
+
+  .theme-progress-fill {
+    animation: none !important;
+    background-size: 100% 100%;
+  }
+
+  html,
+  body {
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
 @keyframes catEyeBlink {

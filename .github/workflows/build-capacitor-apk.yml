@@ -85,6 +85,145 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Configure WhatsApp-style synchronized Android keyboard
+        run: |
+          set -euo pipefail
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          test -f "$MANIFEST"
+          node -e '
+            const fs = require("fs");
+            const p = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(p, "utf8");
+            if (xml.includes("android:windowSoftInputMode=")) {
+              xml = xml.replace(/android:windowSoftInputMode="[^"]*"/g, "android:windowSoftInputMode=\"adjustResize\"");
+            } else {
+              xml = xml.replace(
+                /(<activity\b[^>]*android:name="\.MainActivity")/,
+                "$1\n            android:windowSoftInputMode=\"adjustResize\""
+              );
+            }
+            if (!xml.includes("android:windowSoftInputMode=\"adjustResize\"")) {
+              throw new Error("Failed to apply windowSoftInputMode=adjustResize to MainActivity");
+            }
+            fs.writeFileSync(p, xml);
+          '
+
+          MAIN_ACTIVITY=$(find android/app/src/main/java -type f -name "MainActivity.java" | head -n 1)
+          test -n "$MAIN_ACTIVITY"
+          PKG_NAME=$(awk '/^package /{gsub(/;/,"",$2); print $2; exit}' "$MAIN_ACTIVITY")
+          test -n "$PKG_NAME"
+
+          cat > "$MAIN_ACTIVITY" <<EOF
+          package ${PKG_NAME};
+
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.View;
+          import androidx.core.view.ViewCompat;
+          import androidx.core.view.WindowInsetsAnimationCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import com.getcapacitor.BridgeActivity;
+          import java.util.List;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                      final View decorView = getWindow().getDecorView();
+                      final int[] baseBottomPadding = new int[] { 0 };
+                      final int[] startBottomPadding = new int[] { 0 };
+
+                      ViewCompat.setWindowInsetsAnimationCallback(
+                          decorView,
+                          new WindowInsetsAnimationCompat.Callback(
+                              WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE
+                          ) {
+                              @Override
+                              public void onPrepare(WindowInsetsAnimationCompat animation) {
+                                  if ((animation.getTypeMask() & WindowInsetsCompat.Type.ime()) == 0) {
+                                      return;
+                                  }
+                                  startBottomPadding[0] = decorView.getPaddingBottom();
+                                  WindowInsetsCompat rootInsets = ViewCompat.getRootWindowInsets(decorView);
+                                  boolean visible = rootInsets != null
+                                      && rootInsets.isVisible(WindowInsetsCompat.Type.ime());
+                                  if (!visible) {
+                                      baseBottomPadding[0] = decorView.getPaddingBottom();
+                                  }
+                              }
+
+                              @Override
+                              public WindowInsetsAnimationCompat.BoundsCompat onStart(
+                                  WindowInsetsAnimationCompat animation,
+                                  WindowInsetsAnimationCompat.BoundsCompat bounds
+                              ) {
+                                  if ((animation.getTypeMask() & WindowInsetsCompat.Type.ime()) != 0) {
+                                      decorView.setPadding(
+                                          decorView.getPaddingLeft(),
+                                          decorView.getPaddingTop(),
+                                          decorView.getPaddingRight(),
+                                          startBottomPadding[0]
+                                      );
+                                  }
+                                  return bounds;
+                              }
+
+                              @Override
+                              public WindowInsetsCompat onProgress(
+                                  WindowInsetsCompat insets,
+                                  List<WindowInsetsAnimationCompat> runningAnimations
+                              ) {
+                                  boolean hasIme = false;
+                                  for (WindowInsetsAnimationCompat anim : runningAnimations) {
+                                      if ((anim.getTypeMask() & WindowInsetsCompat.Type.ime()) != 0) {
+                                          hasIme = true;
+                                          break;
+                                      }
+                                  }
+                                  if (hasIme) {
+                                      int imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+                                      int targetBottom = Math.max(baseBottomPadding[0], imeBottom);
+                                      decorView.setPadding(
+                                          decorView.getPaddingLeft(),
+                                          decorView.getPaddingTop(),
+                                          decorView.getPaddingRight(),
+                                          targetBottom
+                                      );
+                                  }
+                                  return insets;
+                              }
+
+                              @Override
+                              public void onEnd(WindowInsetsAnimationCompat animation) {
+                                  if ((animation.getTypeMask() & WindowInsetsCompat.Type.ime()) == 0) {
+                                      return;
+                                  }
+                                  WindowInsetsCompat rootInsets = ViewCompat.getRootWindowInsets(decorView);
+                                  boolean visible = rootInsets != null
+                                      && rootInsets.isVisible(WindowInsetsCompat.Type.ime());
+                                  int imeBottom = rootInsets != null
+                                      ? rootInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                                      : 0;
+                                  int finalBottom = visible
+                                      ? Math.max(baseBottomPadding[0], imeBottom)
+                                      : baseBottomPadding[0];
+                                  decorView.setPadding(
+                                      decorView.getPaddingLeft(),
+                                      decorView.getPaddingTop(),
+                                      decorView.getPaddingRight(),
+                                      finalBottom
+                                  );
+                              }
+                          }
+                      );
+                  }
+              }
+          }
+          EOF
+          echo "Configured adjustResize + frame-synced IME animation on ${MAIN_ACTIVITY} (${PKG_NAME})."
+
       - name: Apply Astral Fantasy launcher icons & splash screen
         run: |
           set -euo pipefail

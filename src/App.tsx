@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   DEFAULT_BOT_API_URL,
@@ -20,8 +20,7 @@ import {
   type PlayerCosmetics,
   type ProfileThemeId,
 } from './data/goldStylePack';
-import { ChatView, type ChatChannelTab } from './components/ChatView';
-import { GuildsView } from './components/GuildsView';
+import type { ChatChannelTab } from './components/ChatView';
 import { HomeView } from './components/HomeView';
 import {
   AstralBrandMark,
@@ -29,19 +28,24 @@ import {
   PlayerAvatarImg,
   type GoldIconName,
 } from './components/Icons';
-import { LeaderboardView } from './components/LeaderboardView';
-import { LoginView } from './components/LoginView';
-import { PlayerProfileView } from './components/PlayerProfileView';
-import { PokemonView } from './components/PokemonView';
-import { PremiumView } from './components/PremiumView';
-import { ProfileView, type ProfileSubTab } from './components/ProfileView';
-import { SeasonView } from './components/SeasonView';
-import { ShopView } from './components/ShopView';
-import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { LaunchLoader } from './components/LaunchLoader';
-import { NotificationCenterModal } from './components/NotificationCenterModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
-import { RewardSummaryModal, type RewardSummaryPayload } from './components/RewardSummaryModal';
+import type { ProfileSubTab } from './components/ProfileView';
+import type { RewardSummaryPayload } from './components/RewardSummaryModal';
+
+const ChatView = lazy(() => import('./components/ChatView').then((m) => ({ default: m.ChatView })));
+const GuildsView = lazy(() => import('./components/GuildsView').then((m) => ({ default: m.GuildsView })));
+const LeaderboardView = lazy(() => import('./components/LeaderboardView').then((m) => ({ default: m.LeaderboardView })));
+const LoginView = lazy(() => import('./components/LoginView').then((m) => ({ default: m.LoginView })));
+const PlayerProfileView = lazy(() => import('./components/PlayerProfileView').then((m) => ({ default: m.PlayerProfileView })));
+const PokemonView = lazy(() => import('./components/PokemonView').then((m) => ({ default: m.PokemonView })));
+const PremiumView = lazy(() => import('./components/PremiumView').then((m) => ({ default: m.PremiumView })));
+const ProfileView = lazy(() => import('./components/ProfileView').then((m) => ({ default: m.ProfileView })));
+const SeasonView = lazy(() => import('./components/SeasonView').then((m) => ({ default: m.SeasonView })));
+const ShopView = lazy(() => import('./components/ShopView').then((m) => ({ default: m.ShopView })));
+const GlobalSearchModal = lazy(() => import('./components/GlobalSearchModal').then((m) => ({ default: m.GlobalSearchModal })));
+const NotificationCenterModal = lazy(() => import('./components/NotificationCenterModal').then((m) => ({ default: m.NotificationCenterModal })));
+const RewardSummaryModal = lazy(() => import('./components/RewardSummaryModal').then((m) => ({ default: m.RewardSummaryModal })));
 import {
   buildAppRouteUrl,
   getScreenKey,
@@ -55,6 +59,11 @@ import {
   type AppTab,
   type GuildDetailSubTab,
 } from './engine/navigation';
+import {
+  computeViewportKeyboardState,
+  isTextEditableElement,
+  shouldHideMobileBottomNav,
+} from './engine/viewportSync';
 import {
   applyAdventureBoxTransfer,
   applyOptimisticPurchase,
@@ -233,6 +242,12 @@ export default function App() {
     }
   });
   const [floatingNavHidden, setFloatingNavHidden] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [inActiveDmThread, setInActiveDmThread] = useState<boolean>(
+    initialRoute.tab === 'chat' &&
+      initialRoute.chatChannel === 'dm' &&
+      Boolean(initialRoute.chatTargetUid)
+  );
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [loadingWorld, setLoadingWorld] = useState(true);
   const [minBootElapsed, setMinBootElapsed] = useState(false);
@@ -383,11 +398,11 @@ export default function App() {
   }, [toastMsg]);
 
   useEffect(() => {
-    const minTimer = window.setTimeout(() => setMinBootElapsed(true), 1250);
+    const minTimer = window.setTimeout(() => setMinBootElapsed(true), 240);
     const maxTimer = window.setTimeout(() => {
       setMinBootElapsed(true);
       setLaunchFading(true);
-    }, 2600);
+    }, 1050);
     return () => {
       window.clearTimeout(minTimer);
       window.clearTimeout(maxTimer);
@@ -403,7 +418,7 @@ export default function App() {
 
   useEffect(() => {
     if (!launchFading || !launchMounted) return;
-    const unmountTimer = window.setTimeout(() => setLaunchMounted(false), 360);
+    const unmountTimer = window.setTimeout(() => setLaunchMounted(false), 160);
     return () => window.clearTimeout(unmountTimer);
   }, [launchFading, launchMounted]);
 
@@ -434,6 +449,96 @@ export default function App() {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, [state.settings.floatingNavBar, tab]);
+
+  // Synchronize live viewport height & soft-keyboard state (WhatsApp-style pinned chat)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const root = document.documentElement;
+    const vv = window.visualViewport;
+    let baselineHeight = Math.max(window.innerHeight || 0, vv?.height || 0);
+    let prevWidth = vv?.width || window.innerWidth || 0;
+    let wasKeyboardOpen = false;
+
+    const syncViewport = () => {
+      const layoutH = window.innerHeight || 0;
+      const visualH = vv?.height || layoutH;
+      const width = vv?.width || window.innerWidth || 0;
+      const offsetTop = vv?.offsetTop || 0;
+      const focused = isTextEditableElement(document.activeElement);
+
+      const next = computeViewportKeyboardState({
+        layoutHeight: layoutH,
+        visualHeight: visualH,
+        viewportWidth: width,
+        prevWidth,
+        baselineHeight,
+        visualOffsetTop: offsetTop,
+        isTextInputFocused: focused,
+        wasKeyboardOpen,
+      });
+
+      baselineHeight = next.baselineHeight;
+      prevWidth = width;
+
+      if (next.effectiveHeight > 0) {
+        root.style.setProperty('--app-vh', `${next.effectiveHeight}px`);
+      }
+      root.style.setProperty('--app-vtop', `${next.offsetTop}px`);
+
+      if (next.keyboardOpen !== wasKeyboardOpen) {
+        wasKeyboardOpen = next.keyboardOpen;
+        if (next.keyboardOpen) {
+          root.setAttribute('data-keyboard-open', 'true');
+        } else {
+          root.removeAttribute('data-keyboard-open');
+        }
+        setKeyboardOpen(next.keyboardOpen);
+      }
+
+      if (tab === 'chat' && (window.scrollY > 0 || window.scrollX > 0)) {
+        window.scrollTo(0, 0);
+      }
+    };
+
+    const onFocusChange = () => {
+      syncViewport();
+      window.setTimeout(syncViewport, 80);
+      window.setTimeout(syncViewport, 260);
+    };
+
+    syncViewport();
+    vv?.addEventListener('resize', syncViewport);
+    vv?.addEventListener('scroll', syncViewport);
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', onFocusChange);
+    document.addEventListener('focusin', onFocusChange);
+    document.addEventListener('focusout', onFocusChange);
+
+    return () => {
+      vv?.removeEventListener('resize', syncViewport);
+      vv?.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', onFocusChange);
+      document.removeEventListener('focusin', onFocusChange);
+      document.removeEventListener('focusout', onFocusChange);
+    };
+  }, [tab]);
+
+  // Lock root document scroll while inside Chat so headers stay pinned during keyboard movement
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    if (tab === 'chat') {
+      root.setAttribute('data-chat-locked', 'true');
+      window.scrollTo(0, 0);
+    } else {
+      root.removeAttribute('data-chat-locked');
+      setInActiveDmThread(false);
+    }
+    return () => {
+      root.removeAttribute('data-chat-locked');
+    };
+  }, [tab]);
 
   const showToast = (msg: string) => setToastMsg(msg);
 
@@ -1443,11 +1548,20 @@ export default function App() {
     tab !== 'player' &&
     !(tab === 'guilds' && Boolean(selectedGuildId));
 
+  const hideMobileBottomNav = shouldHideMobileBottomNav({
+    tab,
+    chatChannel,
+    inActiveDmThread,
+    keyboardOpen,
+  });
+
   return (
     <div
       className={`${
-        tab === 'chat' ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
-      } flex flex-col relative transition-colors duration-300 app-ambient-canvas`}
+        tab === 'chat'
+          ? 'fixed inset-x-0 top-[var(--app-vtop,0px)] h-[var(--app-vh,100dvh)] md:relative md:top-0 md:h-[100dvh] overflow-hidden'
+          : 'min-h-screen relative'
+      } flex flex-col transition-colors duration-300 app-ambient-canvas`}
     >
       {/* Desktop / Tablet Top Bar — Theme-Synced */}
       <header className="hidden md:block sticky top-0 z-40 border-b border-[var(--border-soft)] bg-[var(--bg)]/85 backdrop-blur-xl">
@@ -1679,6 +1793,17 @@ export default function App() {
               : 'app-screen-enter pb-20 md:pb-6'
         }`}
       >
+        <Suspense
+          fallback={
+            <div className="flex-1 min-h-[240px] flex items-center justify-center">
+              <div
+                className="w-6 h-6 rounded-full border-2 border-[var(--gold2)]/25 border-t-[var(--gold2)] animate-spin"
+                role="status"
+                aria-label="Loading view"
+              />
+            </div>
+          }
+        >
         {tab === 'login' && (
           <LoginView
             botApiUrl={state.settings.botApiUrl}
@@ -1830,6 +1955,8 @@ export default function App() {
             initialDmTargetUid={chatTargetUid}
             initialDmTargetName={chatTargetName}
             floatingNavBar={state.settings.floatingNavBar}
+            hideBottomNav={hideMobileBottomNav}
+            onActiveDmChange={setInActiveDmThread}
             onChannelUrlChange={(channel, targetUid) => {
               setChatChannel(channel);
               if (channel === 'dm' && targetUid !== undefined) {
@@ -1895,119 +2022,136 @@ export default function App() {
             onToast={showToast}
           />
         )}
+        </Suspense>
       </main>
 
-      {/* Mobile Bottom Navigation (< md) — Floating Pill or Docked Bar per Settings, shown across all pages including Chat */}
-      <nav
-        aria-label="Primary mobile navigation"
-        aria-hidden={(state.settings.floatingNavBar && floatingNavHidden && tab !== 'chat') || undefined}
-        className={
-          state.settings.floatingNavBar
-            ? `md:hidden fixed left-1/2 -translate-x-1/2 bottom-[calc(12px+env(safe-area-inset-bottom,0px))] w-[min(410px,calc(100%-24px))] z-40 rounded-full p-1.5 flex items-center gap-1 bg-[var(--panel)]/92 backdrop-blur-xl border border-[var(--gold2)]/25 shadow-[0_12px_34px_rgba(0,0,0,0.62)] transition-all duration-300 ease-out ${
-                floatingNavHidden && tab !== 'chat'
-                  ? 'translate-y-24 opacity-0 pointer-events-none'
-                  : 'translate-y-0 opacity-100'
-              }`
-            : 'md:hidden fixed bottom-0 inset-x-0 z-40 px-2.5 pt-1.5 pb-[calc(8px+env(safe-area-inset-bottom,0px))] flex items-center gap-1 bg-[var(--panel)]/95 backdrop-blur-xl border-t border-[var(--border-soft)] shadow-[0_-8px_28px_rgba(0,0,0,0.45)]'
-        }
-      >
-        {MOBILE_NAV_ITEMS.map((item) => {
-          const active =
-            item.id === 'profile'
-              ? tab === 'profile' || tab === 'login'
-              : tab === item.id;
-          const label = item.id === 'profile' ? getAccountNavLabel(state.signedIn) : item.label;
-          const showBadge = item.id === 'chat' && unreadChatCount > 0;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => (item.id === 'chat' ? handleOpenChat('global') : handleNavigate(item.id))}
-              aria-current={active ? 'page' : undefined}
-              aria-label={label}
-              style={active ? { background: 'var(--gold-grad)' } : undefined}
-              className={`relative h-10 rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ${
-                active
-                  ? 'flex-[2.3] px-3 gap-1.5 text-[var(--gold-text)] font-extrabold shadow-[0_4px_14px_color-mix(in_srgb,var(--gold2)_35%,transparent)]'
-                  : 'flex-1 text-[var(--muted)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <span className="relative inline-flex items-center justify-center shrink-0">
-                <GoldIcon name={item.icon} className="w-[18px] h-[18px]" />
-                {showBadge && !active && (
-                  <span className="absolute -top-1.5 -right-2 min-w-[14px] h-3.5 px-1 rounded-full bg-[var(--gold2)] text-[var(--gold-text)] text-[9px] font-extrabold flex items-center justify-center tabular-nums">
-                    {unreadChatCount > 9 ? '9+' : unreadChatCount}
+      {/* Mobile Bottom Navigation (< md) — Hidden inside active DMs and whenever the soft keyboard is open */}
+      {!hideMobileBottomNav && (
+        <nav
+          aria-label="Primary mobile navigation"
+          aria-hidden={(state.settings.floatingNavBar && floatingNavHidden && tab !== 'chat') || undefined}
+          className={
+            state.settings.floatingNavBar
+              ? `md:hidden fixed left-1/2 -translate-x-1/2 bottom-[calc(12px+env(safe-area-inset-bottom,0px))] w-[min(410px,calc(100%-24px))] z-40 rounded-full p-1.5 flex items-center gap-1 bg-[var(--panel)]/95 md:bg-[var(--panel)]/92 backdrop-blur-xl border border-[var(--gold2)]/25 shadow-[0_12px_34px_rgba(0,0,0,0.62)] transition-transform duration-200 ease-out ${
+                  floatingNavHidden && tab !== 'chat'
+                    ? 'translate-y-24 opacity-0 pointer-events-none'
+                    : 'translate-y-0 opacity-100'
+                }`
+              : 'md:hidden fixed bottom-0 inset-x-0 z-40 px-2.5 pt-1.5 pb-[calc(8px+env(safe-area-inset-bottom,0px))] flex items-center gap-1 bg-[var(--panel)]/96 backdrop-blur-xl border-t border-[var(--border-soft)] shadow-[0_-8px_28px_rgba(0,0,0,0.45)]'
+          }
+        >
+          {MOBILE_NAV_ITEMS.map((item) => {
+            const active =
+              item.id === 'profile'
+                ? tab === 'profile' || tab === 'login'
+                : tab === item.id;
+            const label = item.id === 'profile' ? getAccountNavLabel(state.signedIn) : item.label;
+            const showBadge = item.id === 'chat' && unreadChatCount > 0;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => (item.id === 'chat' ? handleOpenChat('global') : handleNavigate(item.id))}
+                aria-current={active ? 'page' : undefined}
+                aria-label={label}
+                style={active ? { background: 'var(--gold-grad)' } : undefined}
+                className={`relative h-10 rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ${
+                  active
+                    ? 'flex-[2.3] px-3 gap-1.5 text-[var(--gold-text)] font-extrabold shadow-[0_4px_14px_color-mix(in_srgb,var(--gold2)_35%,transparent)]'
+                    : 'flex-1 text-[var(--muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <span className="relative inline-flex items-center justify-center shrink-0">
+                  <GoldIcon name={item.icon} className="w-[18px] h-[18px]" />
+                  {showBadge && !active && (
+                    <span className="absolute -top-1.5 -right-2 min-w-[14px] h-3.5 px-1 rounded-full bg-[var(--gold2)] text-[var(--gold-text)] text-[9px] font-extrabold flex items-center justify-center tabular-nums">
+                      {unreadChatCount > 9 ? '9+' : unreadChatCount}
+                    </span>
+                  )}
+                </span>
+                {active && (
+                  <span className="text-[11px] font-extrabold tracking-tight leading-none truncate">
+                    {label}
                   </span>
                 )}
-              </span>
-              {active && (
-                <span className="text-[11px] font-extrabold tracking-tight leading-none truncate">
-                  {label}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
-      {/* Notifications Center Modal */}
-      <NotificationCenterModal
-        open={notificationsOpen}
-        notifications={notifications}
-        browserNotificationsEnabled={state.settings.browserNotifications}
-        onClose={() => setNotificationsOpen(false)}
-        onSelectNotification={(notif) => {
-          setNotifications((prev) => markNotificationRead(prev, notif.id));
-          setNotificationsOpen(false);
-          if (notif.route) {
-            navigateToRoute(notif.route);
-          }
-        }}
-        onMarkAllRead={() => setNotifications((prev) => markAllNotificationsRead(prev))}
-        onClearAll={() => setNotifications([])}
-        onEnableBrowserNotifications={() => {
-          handleUpdateSettings({ browserNotifications: true });
-          void requestSystemNotificationPermission().then((perm) => {
-            if (perm === 'granted') showToast('System alerts enabled.');
-          });
-        }}
-        onOpenNotificationSettings={() =>
-          navigateToRoute({ tab: 'profile', profileSubTab: 'settings' })
-        }
-        onOpenRanks={() => handleNavigate('ranks')}
-      />
+      {/* Notifications Center Modal (lazy-loaded on open) */}
+      {notificationsOpen && (
+        <Suspense fallback={null}>
+          <NotificationCenterModal
+            open={notificationsOpen}
+            notifications={notifications}
+            browserNotificationsEnabled={state.settings.browserNotifications}
+            onClose={() => setNotificationsOpen(false)}
+            onSelectNotification={(notif) => {
+              setNotifications((prev) => markNotificationRead(prev, notif.id));
+              setNotificationsOpen(false);
+              if (notif.route) {
+                navigateToRoute(notif.route);
+              }
+            }}
+            onMarkAllRead={() => setNotifications((prev) => markAllNotificationsRead(prev))}
+            onClearAll={() => setNotifications([])}
+            onEnableBrowserNotifications={() => {
+              handleUpdateSettings({ browserNotifications: true });
+              void requestSystemNotificationPermission().then((perm) => {
+                if (perm === 'granted') showToast('System alerts enabled.');
+              });
+            }}
+            onOpenNotificationSettings={() =>
+              navigateToRoute({ tab: 'profile', profileSubTab: 'settings' })
+            }
+            onOpenRanks={() => handleNavigate('ranks')}
+          />
+        </Suspense>
+      )}
 
-      {/* Quick Realm Search Modal */}
-      <GlobalSearchModal
-        open={searchOpen}
-        botApiUrl={state.settings.botApiUrl}
-        leaderboard={leaderboard}
-        guilds={guilds}
-        shopItems={shopItems}
-        characters={characters}
-        onClose={() => setSearchOpen(false)}
-        onOpenPlayer={handleOpenPlayer}
-        onOpenGuild={handleOpenGuild}
-        onOpenShopItem={(itemId) => {
-          navigateToRoute({ tab: 'shop', shopItemId: itemId });
-        }}
-        onOpenCharacter={handleOpenCharacter}
-        onOpenPokemon={(dexId) => {
-          navigateToRoute({ tab: 'pokemon', pokemonDexId: dexId });
-        }}
-        onOpenChat={() => handleOpenChat('global')}
-        onOpenRanks={() => handleNavigate('ranks')}
-      />
+      {/* Quick Realm Search Modal (lazy-loaded on open) */}
+      {searchOpen && (
+        <Suspense fallback={null}>
+          <GlobalSearchModal
+            open={searchOpen}
+            botApiUrl={state.settings.botApiUrl}
+            leaderboard={leaderboard}
+            guilds={guilds}
+            shopItems={shopItems}
+            characters={characters}
+            onClose={() => setSearchOpen(false)}
+            onOpenPlayer={handleOpenPlayer}
+            onOpenGuild={handleOpenGuild}
+            onOpenShopItem={(itemId) => {
+              navigateToRoute({ tab: 'shop', shopItemId: itemId });
+            }}
+            onOpenCharacter={handleOpenCharacter}
+            onOpenPokemon={(dexId) => {
+              navigateToRoute({ tab: 'pokemon', pokemonDexId: dexId });
+            }}
+            onOpenChat={() => handleOpenChat('global')}
+            onOpenRanks={() => handleNavigate('ranks')}
+          />
+        </Suspense>
+      )}
 
-      {/* Reward Summary Celebration Overlay */}
-      <RewardSummaryModal reward={rewardSummary} onClose={() => setRewardSummary(null)} />
+      {/* Reward Summary Celebration Overlay (lazy-loaded when triggered) */}
+      {rewardSummary && (
+        <Suspense fallback={null}>
+          <RewardSummaryModal reward={rewardSummary} onClose={() => setRewardSummary(null)} />
+        </Suspense>
+      )}
 
       {/* Toast Notification */}
       {toastMsg && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed left-1/2 -translate-x-1/2 bottom-20 z-50 max-w-[92vw] px-4 py-2.5 rounded-full bg-[var(--panel2)] text-[var(--ink)] border border-[var(--gold2)] shadow-[0_12px_36px_rgba(0,0,0,0.7)] text-xs sm:text-sm font-medium flex items-center gap-2.5"
+          className={`fixed left-1/2 -translate-x-1/2 z-50 max-w-[92vw] px-4 py-2.5 rounded-full bg-[var(--panel2)] text-[var(--ink)] border border-[var(--gold2)] shadow-[0_12px_36px_rgba(0,0,0,0.7)] text-xs sm:text-sm font-medium flex items-center gap-2.5 ${
+            keyboardOpen ? 'top-[calc(14px+env(safe-area-inset-top,0px))] md:top-auto md:bottom-20' : 'bottom-20'
+          }`}
         >
           {/\b(error|failed|unable|denied|blocked|not authorized|unauthorized)\b/i.test(toastMsg) ? (
             <span className="w-5 h-5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-400/40 flex items-center justify-center shrink-0 text-xs font-extrabold">

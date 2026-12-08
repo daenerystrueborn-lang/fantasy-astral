@@ -24,6 +24,7 @@ interface GuildChatPanelProps {
   searchQuery?: string;
   onClearSearch?: () => void;
   embedded?: boolean;
+  floatingAboveNav?: boolean;
   onRequireLogin: () => void;
   onOpenPlayer?: (uid: string) => void;
   onToast?: (msg: string) => void;
@@ -44,6 +45,7 @@ export function GuildChatPanel({
   searchQuery = '',
   onClearSearch,
   embedded = false,
+  floatingAboveNav = false,
   onRequireLogin,
   onOpenPlayer,
   onToast,
@@ -312,6 +314,7 @@ export function GuildChatPanel({
         placeholder={`Message ${guildName}`}
         ariaLabel={`Message ${guildName}`}
         inputRef={inputRef}
+        floatingAboveNav={embedded && floatingAboveNav}
       />
     </div>
   );

@@ -34,6 +34,7 @@ interface DiscordComposerProps {
   placeholder: string;
   ariaLabel: string;
   inputRef?: React.RefObject<HTMLTextAreaElement | null>;
+  floatingAboveNav?: boolean;
 }
 
 const MARKDOWN_ACTIONS = [
@@ -46,7 +47,7 @@ const MARKDOWN_ACTIONS = [
   { label: '||', title: 'Spoiler (||text||)', wrapLeft: '||', wrapRight: '||' },
 ];
 
-export function DiscordComposer({
+export const DiscordComposer = React.memo(function DiscordComposer({
   draft,
   onChangeDraft,
   onSend,
@@ -66,6 +67,7 @@ export function DiscordComposer({
   placeholder,
   ariaLabel,
   inputRef,
+  floatingAboveNav = false,
 }: DiscordComposerProps) {
   const [emoteOpen, setEmoteOpen] = useState(false);
   const [formatBarOpen, setFormatBarOpen] = useState(false);
@@ -175,13 +177,21 @@ export function DiscordComposer({
     }
   };
 
+  const wrapperClass = floatingAboveNav
+    ? 'chat-composer-bar px-3 sm:px-5 pt-1.5 pb-2 md:pt-2 md:pb-[max(10px,env(safe-area-inset-bottom))] bg-transparent md:bg-[var(--bg)]/94 md:backdrop-blur-xl md:border-t md:border-[var(--border-soft)]/50 shrink-0'
+    : 'chat-composer-bar px-3 sm:px-5 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] bg-[var(--bg)]/94 backdrop-blur-xl border-t border-[var(--border-soft)]/50 shrink-0';
+
   if (disabled && onLockedAction && lockedActionLabel) {
     return (
-      <div className="px-3 sm:px-5 pt-2 pb-[max(12px,env(safe-area-inset-bottom))] bg-transparent border-t border-[var(--border-soft)]/45 shrink-0">
+      <div className={wrapperClass}>
         <button
           type="button"
           onClick={onLockedAction}
-          className="w-full min-h-[48px] rounded-2xl bg-[var(--surface)]/45 hover:bg-[var(--surface)]/75 border border-[var(--border-soft)]/60 hover:border-[var(--gold2)]/45 px-4 py-2 flex items-center justify-between gap-3 transition-all cursor-pointer group"
+          className={`w-full min-h-[48px] bg-[var(--panel)]/90 hover:bg-[var(--surface)]/85 border border-[var(--gold2)]/25 hover:border-[var(--gold2)]/50 px-4 py-2 flex items-center justify-between gap-3 transition-colors cursor-pointer group ${
+            floatingAboveNav
+              ? 'rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] md:rounded-2xl md:shadow-none'
+              : 'rounded-2xl'
+          }`}
         >
           <span className="flex items-center gap-2.5 min-w-0 text-left">
             <GoldIcon name="lock" className="w-4 h-4 text-[var(--gold-ink)] shrink-0" />
@@ -198,7 +208,7 @@ export function DiscordComposer({
   }
 
   return (
-    <div className="px-3 sm:px-5 pt-2 pb-[max(12px,env(safe-area-inset-bottom))] bg-transparent border-t border-[var(--border-soft)]/45 shrink-0">
+    <div className={wrapperClass}>
       <div className="relative space-y-2">
         <DiscordEmotePicker
           open={emoteOpen && !disabled}
@@ -379,7 +389,11 @@ export function DiscordComposer({
               onSend();
             }
           }}
-          className="flex items-end gap-1.5 rounded-2xl bg-[var(--panel2)]/95 backdrop-blur-md border border-[var(--border-soft)] focus-within:border-[var(--gold2)]/65 focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--gold2)_14%,transparent)] pl-2 pr-2 py-1.5 transition-all"
+          className={`flex items-end gap-1.5 bg-[var(--panel)]/95 md:bg-[var(--panel2)]/95 backdrop-blur-md border focus-within:border-[var(--gold2)]/65 focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--gold2)_14%,transparent)] pl-2 pr-2 py-1.5 transition-colors ${
+            floatingAboveNav
+              ? 'rounded-[26px] border-[var(--gold2)]/24 shadow-[0_8px_24px_rgba(0,0,0,0.48)] md:rounded-2xl md:border-[var(--border-soft)] md:shadow-none'
+              : 'rounded-2xl border-[var(--border-soft)]'
+          }`}
         >
           {allowImages && (
             <button
@@ -424,9 +438,10 @@ export function DiscordComposer({
             maxLength={500}
             onChange={(e) => onChangeDraft(e.target.value)}
             onKeyDown={handleKeyDown}
+            enterKeyHint={enterToSend ? 'send' : 'enter'}
             placeholder={placeholder}
             aria-label={ariaLabel}
-            className="flex-1 min-w-0 max-h-[110px] py-2 px-1 bg-transparent border-0 focus:outline-none resize-none text-[14px] leading-snug text-[var(--ink)] placeholder:text-[var(--muted)] disabled:opacity-45"
+            className="flex-1 min-w-0 max-h-[110px] py-2 px-1 bg-transparent border-0 focus:outline-none resize-none text-[16px] sm:text-[14px] leading-snug text-[var(--ink)] placeholder:text-[var(--muted)] disabled:opacity-45"
           />
 
           {draft.length > 380 && (
@@ -486,4 +501,4 @@ export function DiscordComposer({
       </div>
     </div>
   );
-}
+});

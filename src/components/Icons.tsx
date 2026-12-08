@@ -608,6 +608,8 @@ export function PlayerAvatarImg({
       src={src}
       alt={name}
       referrerPolicy="no-referrer"
+      loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
       className={`object-cover select-none ${className}`}
     />
@@ -661,6 +663,8 @@ export function GuildBannerImg({
       src={activeSrc}
       alt={alt}
       referrerPolicy="no-referrer"
+      loading="lazy"
+      decoding="async"
       onError={() => setIdx((prev) => prev + 1)}
       className={`object-cover select-none ${className}`}
     />
@@ -704,6 +708,8 @@ export function GuildAvatarImg({
       src={activeSrc}
       alt={name}
       referrerPolicy="no-referrer"
+      loading="lazy"
+      decoding="async"
       onError={() => setIdx((prev) => prev + 1)}
       className={`object-cover select-none ${className}`}
     />
