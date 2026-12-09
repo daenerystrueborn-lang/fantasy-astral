@@ -40,11 +40,11 @@ const RARITY_COLOR: Record<string, string> = {
   wisp: '#9A9283',
   spark: '#4FB3FF',
   kindled: '#FF8A3D',
-  starlit: '#B084FF',
+  starlit: '#C9A24D',
   ascendant: '#FF6FA5',
-  radiant: '#F7DE86',
-  boundless: '#FFE89E',
-  divinity: '#F7DE86',
+  radiant: '#E6CD8B',
+  boundless: '#F0E2BB',
+  divinity: '#E6CD8B',
 };
 
 export function SeasonView({
@@ -313,7 +313,7 @@ export function SeasonView({
                     <div className="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 right-2.5 sm:right-3 flex items-center justify-between gap-2">
                       <span
                         className="px-2 sm:px-3 py-[var(--sp-0)] sm:py-1 rounded-full text-[length:var(--fs-2xs)] sm:text-[length:var(--fs-2xs)] font-extrabold uppercase tracking-wider bg-black/70 backdrop-blur-sm whitespace-nowrap truncate min-w-0 leading-none"
-                        style={{ color: RARITY_COLOR[c.rarity] ?? '#F7DE86' }}
+                        style={{ color: RARITY_COLOR[c.rarity] ?? '#E6CD8B' }}
                       >
                         {c.rarity}
                       </span>
@@ -468,7 +468,7 @@ export function SeasonView({
                       <div className="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 right-2.5 sm:right-3 flex items-center justify-between gap-2">
                         <span
                           className="px-2 sm:px-3 py-[var(--sp-0)] sm:py-1 rounded-full text-[length:var(--fs-2xs)] sm:text-[length:var(--fs-2xs)] font-extrabold uppercase tracking-wider bg-black/70 backdrop-blur-sm whitespace-nowrap shrink-0 leading-none"
-                          style={{ color: RARITY_COLOR[c.rarity] ?? '#F7DE86' }}
+                          style={{ color: RARITY_COLOR[c.rarity] ?? '#E6CD8B' }}
                         >
                           {'★'.repeat(Math.max(1, Math.min(5, Math.floor(safeNumber(c.stars, 1)))))}
                         </span>
@@ -484,7 +484,7 @@ export function SeasonView({
                       <div className="absolute inset-x-0 bottom-0 p-4 sm:p-4 space-y-1">
                         <div
                           className="text-[length:var(--fs-2xs)] font-extrabold uppercase tracking-wider"
-                          style={{ color: RARITY_COLOR[c.rarity] ?? '#F7DE86' }}
+                          style={{ color: RARITY_COLOR[c.rarity] ?? '#E6CD8B' }}
                         >
                           {c.rarity}
                         </div>
@@ -615,7 +615,7 @@ export function SeasonView({
                 <div>
                   <div
                     className="text-xs font-bold uppercase tracking-wider"
-                    style={{ color: RARITY_COLOR[selectedChar.rarity] ?? '#F7DE86' }}
+                    style={{ color: RARITY_COLOR[selectedChar.rarity] ?? '#E6CD8B' }}
                   >
                     {selectedChar.rarity} · {'★'.repeat(Math.max(1, Math.min(10, Math.floor(safeNumber(selectedChar.stars, 1)))))}
                   </div>
@@ -661,7 +661,7 @@ export function SeasonView({
                         }}
                         className="inline-flex items-center gap-2 pr-3 pl-1 py-1 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] text-xs font-semibold text-[var(--ink)] cursor-pointer transition-colors"
                       >
-                        <span className="w-6 h-6 rounded-full overflow-hidden bg-[var(--gold-text)] flex items-center justify-center text-[length:var(--fs-2xs)] font-bold text-[var(--gold-ink)] shrink-0">
+                        <span className="w-6 h-6 rounded-full overflow-hidden bg-[var(--panel2)] border border-[var(--border-soft)] flex items-center justify-center text-[length:var(--fs-2xs)] font-bold text-[var(--gold-ink)] shrink-0">
                           <PlayerAvatarImg src={w.avatarUrl} name={w.name} />
                         </span>
                         <span className="truncate max-w-[120px]">{w.name}</span>

@@ -754,7 +754,7 @@ export function ProfileView({
                 ? hoveredBagDrop
                   ? 'border-2 border-dashed border-[var(--gold1)] bg-[var(--gold2)]/12'
                   : 'border-2 border-dashed border-[var(--gold2)]/60 bg-white/[0.04]'
-                : 'bg-[#000000]/85 border-white/[0.08]'
+                : 'bg-[var(--panel)]/85 border-white/[0.08]'
             }`}
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
@@ -794,25 +794,25 @@ export function ProfileView({
 
             {/* Rarity & Category Summary Metrics */}
             <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-4 py-3">
+              <div className="rounded-2xl bg-[var(--panel)]/85 border border-white/[0.06] px-4 py-3">
                 <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-white/45">Bag Stacks</div>
                 <div className="text-base font-extrabold text-white tabular-nums mt-0.5">
                   {enrichedInventory.length}
                 </div>
               </div>
-              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-4 py-3">
+              <div className="rounded-2xl bg-[var(--panel)]/85 border border-white/[0.06] px-4 py-3">
                 <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-white/45">Adventure Chest</div>
                 <div className="text-base font-extrabold text-[var(--gold1)] tabular-nums mt-0.5">
                   {enrichedChest.length}
                 </div>
               </div>
-              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-4 py-3">
+              <div className="rounded-2xl bg-[var(--panel)]/85 border border-white/[0.06] px-4 py-3">
                 <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-white/45">Mythic / Leg.</div>
                 <div className="text-base font-extrabold text-white tabular-nums mt-0.5">
                   {(raritySummary.mythic ?? 0) + (raritySummary.legendary ?? 0) + (raritySummary.divine ?? 0)}
                 </div>
               </div>
-              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-4 py-3">
+              <div className="rounded-2xl bg-[var(--panel)]/85 border border-white/[0.06] px-4 py-3">
                 <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-white/45">Equipped Slots</div>
                 <div className="text-base font-extrabold text-white tabular-nums mt-0.5">
                   {Object.values(state.equippedGear).filter(Boolean).length} / {armorSlotKeys.length}
@@ -830,7 +830,7 @@ export function ProfileView({
                       type="button"
                       onClick={() => setAdventureBoxOpen(true)}
                       title={`${stack.name} (×${stack.qty})`}
-                      className="relative group rounded-2xl bg-[#000000] border border-white/[0.07] hover:border-[var(--gold1)]/50 p-2 cursor-pointer transition-colors"
+                      className="relative group rounded-2xl bg-[var(--panel)] border border-white/[0.07] hover:border-[color-mix(in_srgb,var(--gold2)_45%,transparent)] p-2 cursor-pointer transition-colors"
                     >
                       <ShopItemArtwork
                         item={{
@@ -843,7 +843,7 @@ export function ProfileView({
                         className="w-10 h-10"
                       />
                       {stack.qty > 1 && (
-                        <span className="absolute -bottom-1 -right-1 px-2 py-0.2 rounded-full bg-[var(--gold2)] text-[#000000] text-[length:var(--fs-2xs)] font-extrabold tabular-nums">
+                        <span className="absolute -bottom-1 -right-1 px-2 py-0.2 rounded-full bg-[var(--gold2)] text-[#0b0a07] text-[length:var(--fs-2xs)] font-extrabold tabular-nums">
                           {stack.qty}
                         </span>
                       )}
@@ -876,7 +876,7 @@ export function ProfileView({
           <dialog
             ref={adventureBoxDialogRef}
             aria-label="Adventure Box Inventory & Storage"
-            className="gold-dialog max-w-5xl w-[min(96vw,1040px)] bg-[#08080c]/95 backdrop-blur-xl border border-white/[0.1]"
+            className="gold-dialog max-w-5xl w-[min(96vw,1040px)] bg-[var(--panel)]/95 backdrop-blur-xl border border-white/[0.1]"
             onClick={(e) => {
               if (e.target === adventureBoxDialogRef.current) setAdventureBoxOpen(false);
             }}
@@ -998,7 +998,7 @@ export function ProfileView({
                       className={`rounded-2xl border p-4 sm:p-4 flex flex-col min-h-[280px] max-h-[58vh] transition-colors ${
                         bagBoxDropActive
                           ? 'bg-[var(--gold2)]/12 border-2 border-dashed border-[var(--gold1)]'
-                          : 'bg-[#000000] border-white/[0.07]'
+                          : 'bg-[var(--panel)] border-white/[0.07]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
@@ -1147,7 +1147,7 @@ export function ProfileView({
                       className={`rounded-2xl border p-4 sm:p-4 flex flex-col min-h-[280px] max-h-[58vh] transition-colors ${
                         chestBoxDropActive
                           ? 'bg-[var(--gold2)]/12 border-2 border-dashed border-[var(--gold1)]'
-                          : 'bg-[#000000] border-white/[0.07]'
+                          : 'bg-[var(--panel)] border-white/[0.07]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">

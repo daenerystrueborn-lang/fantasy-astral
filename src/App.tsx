@@ -1715,7 +1715,7 @@ export default function App() {
       } flex flex-col transition-colors duration-300 app-ambient-canvas`}
     >
       {/* Desktop / Tablet Top Bar — Theme-Synced */}
-      <header className="hidden md:block sticky top-0 z-40 border-b border-[var(--border-soft)] bg-[var(--bg)]/85 backdrop-blur-xl">
+      <header className="hidden md:block sticky top-0 z-40 border-b border-[color-mix(in_srgb,var(--gold2)_18%,var(--border-soft))] bg-[var(--bg)]/88 backdrop-blur-xl shadow-[0_1px_0_rgba(255,255,255,0.03),0_10px_30px_rgba(0,0,0,0.55)]">
           <div className="flex max-w-6xl mx-auto px-4 sm:px-6 h-14 items-center justify-between gap-4">
             {/* Left Zone: Brand + Contextual Back on detail routes */}
             <div className="flex items-center gap-3 min-w-0 shrink-0">
@@ -1779,7 +1779,7 @@ export default function App() {
                     )}
                     {active && (
                       <span
-                        className="absolute inset-x-2.5 -bottom-[11px] h-[2px] rounded-full bg-[var(--gold1)]"
+                        className="atsu-indicator absolute inset-x-2.5 -bottom-[11px] h-[2px] rounded-full"
                         aria-hidden="true"
                       />
                     )}
@@ -1841,7 +1841,7 @@ export default function App() {
                   aria-current={tab === 'profile' ? 'page' : undefined}
                   className={`flex items-center gap-2 pl-2 pr-3 py-1 rounded-lg border cursor-pointer shrink-0 transition-colors ${
                     tab === 'profile'
-                      ? 'bg-[var(--surface)] border-[var(--gold2)]/45'
+                      ? 'bg-[var(--surface)] border-[color-mix(in_srgb,var(--gold2)_45%,transparent)]'
                       : 'bg-[var(--card)] hover:bg-[var(--card-hover)] border-[var(--border-soft)]'
                   }`}
                 >
@@ -1849,7 +1849,7 @@ export default function App() {
                     className="w-7 h-7 rounded-full p-[1.5px] shrink-0"
                     style={{ background: 'var(--gold-grad)' }}
                   >
-                    <span className="w-full h-full rounded-full flex items-center justify-center text-[length:var(--fs-2xs)] font-extrabold text-[var(--gold-text)] overflow-hidden bg-[var(--gold-text)]">
+                    <span className="w-full h-full rounded-full flex items-center justify-center text-[length:var(--fs-2xs)] font-extrabold text-[var(--gold-ink)] overflow-hidden bg-[var(--panel2)]">
                       <PlayerAvatarImg src={state.pfpUrl} name={state.settings.name || 'A'} />
                     </span>
                   </span>
@@ -2183,7 +2183,7 @@ export default function App() {
           aria-hidden={(state.settings.floatingNavBar && floatingNavHidden && tab !== 'chat') || undefined}
           className={
             state.settings.floatingNavBar
-              ? `md:hidden fixed left-1/2 -translate-x-1/2 bottom-[calc(12px+env(safe-area-inset-bottom,0px))] w-[min(410px,calc(100%-24px))] z-40 rounded-full p-2 flex items-center gap-1 bg-[var(--panel)]/95 md:bg-[var(--panel)]/92 backdrop-blur-xl border border-[var(--gold2)]/25 shadow-[0_12px_34px_rgba(0,0,0,0.62)] transition-transform duration-200 ease-out ${
+              ? `md:hidden fixed left-1/2 -translate-x-1/2 bottom-[calc(12px+env(safe-area-inset-bottom,0px))] w-[min(410px,calc(100%-24px))] z-40 rounded-full p-2 flex items-center gap-1 bg-[var(--panel)]/96 backdrop-blur-xl border border-[color-mix(in_srgb,var(--gold2)_30%,transparent)] shadow-[0_18px_44px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.05)] transition-transform duration-200 ease-out ${
                   floatingNavHidden && tab !== 'chat'
                     ? 'translate-y-24 opacity-0 pointer-events-none'
                     : 'translate-y-0 opacity-100'

@@ -282,7 +282,7 @@ export function HomeView({
 
           <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-7">
             <div className="max-w-lg space-y-3">
-              <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[#D7B8FF] inline-flex items-center gap-2">
+              <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[var(--gold-ink)] inline-flex items-center gap-2">
                 <GoldIcon name="castle" className="w-3.5 h-3.5" />
                 Halls, Perks &amp; Noticeboard
               </span>
@@ -441,7 +441,7 @@ export function HomeView({
 
           <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             <div className="max-w-lg space-y-3">
-              <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[#FFAA6D] inline-flex items-center gap-2">
+              <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[var(--gold1)] inline-flex items-center gap-2">
                 <GoldIcon name="ball" className="w-3.5 h-3.5" />
                 PokeAPI &amp; Sinnoh League
               </span>
@@ -588,8 +588,8 @@ export function HomeView({
                 const rimColor = isFirst
                   ? 'var(--gold-grad)'
                   : isSecond
-                    ? '#c9ced8'
-                    : '#c27a45';
+                    ? '#a8a49a'
+                    : '#9a7236';
 
                 const pedestalBg = 'none';
 
@@ -628,7 +628,7 @@ export function HomeView({
                       style={{ background: rimColor }}
                     >
                       <span
-                        className="w-full h-full rounded-full overflow-hidden flex items-center justify-center font-extrabold text-base text-[#000000]"
+                        className="w-full h-full rounded-full overflow-hidden flex items-center justify-center font-extrabold text-base text-[#0b0a07]"
                         style={{
                           background: `${entry.accent}`,
                         }}

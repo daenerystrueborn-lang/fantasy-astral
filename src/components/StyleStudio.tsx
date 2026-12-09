@@ -233,7 +233,7 @@ export function StyleStudio({
             <div className="text-xs font-bold uppercase tracking-wider text-[var(--gold-ink)]">
               Live App &amp; Profile Cosmetics
             </div>
-            <p className="text-xs text-[#a9a9b3] mt-0.5">
+            <p className="text-xs text-[var(--muted)] mt-0.5">
               Picking a Profile Theme transforms buttons, progress bars &amp; accents across the whole app, plus your public Profile &amp; Leaderboard flair.
             </p>
           </div>
@@ -417,7 +417,7 @@ export function StyleStudio({
                 }`}
               >
                 <span
-                  className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center font-extrabold text-sm text-[#000000] border-2 border-[var(--border-soft)]"
+                  className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center font-extrabold text-sm text-[#0b0a07] border-2 border-[var(--border-soft)]"
                   style={{
                     background: `${st.glowColor}`,
                   }}
@@ -468,7 +468,7 @@ export function StyleStudio({
             const textCls = isGoldFill
               ? 'text-[var(--gold-text)]'
               : isLightBubble
-                ? 'text-[#0b0b0b]'
+                ? 'text-[#0b0a07]'
                 : 'text-[var(--ink)]';
 
             return (
@@ -581,7 +581,7 @@ export function StyleStudio({
           </div>
 
           <div className="space-y-2">
-            <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[#b084ff]">Special Tags</div>
+            <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--gold-ink)]">Special Tags</div>
             <div className="flex flex-wrap gap-2">
               {specialTags.map((tag) => {
                 const accessCheck = canUseGoldTag(tag.id, access);

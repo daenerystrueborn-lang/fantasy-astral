@@ -480,7 +480,7 @@ export function GuildsView({
                     className="w-20 h-20 sm:w-24 sm:h-24 rounded-full p-[2px] shrink-0 shadow-[0_10px_26px_rgba(0,0,0,0.65)]"
                     style={{ background: 'var(--gold-grad)' }}
                   >
-                    <div className="w-full h-full rounded-full overflow-hidden bg-[#0a0a0a] text-[var(--gold1)] flex items-center justify-center">
+                    <div className="w-full h-full rounded-full overflow-hidden bg-[var(--panel2)] text-[var(--gold1)] flex items-center justify-center">
                       <GuildAvatarImg
                         pfpUrl={pfpSrc}
                         bannerUrl={bannerSrc}
@@ -661,7 +661,7 @@ export function GuildsView({
                         className="rounded-2xl bg-[var(--card)] border border-[var(--border-soft)] px-4 py-4 flex items-center gap-4"
                       >
                         <div
-                          className="w-11 h-11 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#000000] shrink-0 border border-[var(--gold2)]/40"
+                          className="w-11 h-11 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#0b0a07] shrink-0 border border-[var(--gold2)]/40"
                           style={{
                             background:
                               'var(--gold2)',
@@ -732,7 +732,7 @@ export function GuildsView({
                   {isGuildLeader && postFormOpen && (
                     <form
                       onSubmit={(e) => void handlePublishLeaderNotice(e)}
-                      className="rounded-3xl bg-[#000000]/90 backdrop-blur-md border border-[var(--gold2)]/35 p-5 space-y-4"
+                      className="rounded-3xl bg-[#0c0c0c]/92 backdrop-blur-md border border-[color-mix(in_srgb,var(--gold2)_38%,transparent)] p-5 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.7)]"
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         {(['announcement', 'raid', 'event'] as const).map((cat) => (
@@ -833,7 +833,7 @@ export function GuildsView({
                   {loadingLeaderPosts && leaderPosts.length === 0 ? (
                     <div className="h-28 rounded-3xl bg-[var(--card)] animate-pulse" />
                   ) : leaderPosts.length === 0 ? (
-                    <div className="rounded-3xl bg-[#000000]/70 border border-white/[0.07] px-5 py-6 text-xs text-[var(--muted)]">
+                    <div className="rounded-3xl bg-[var(--card)]/80 border border-white/[0.07] px-5 py-6 text-xs text-[var(--muted)]">
                       {isGuildLeader
                         ? 'No leader dispatches posted yet. Tap "Post Leader Notice" above to share announcements or raid artwork.'
                         : 'No leader announcements have been pinned to this guild board yet.'}
@@ -843,7 +843,7 @@ export function GuildsView({
                       {leaderPosts.map((post) => (
                         <article
                           key={post.id}
-                          className="rounded-3xl bg-[#000000]/85 backdrop-blur-md border border-white/[0.09] overflow-hidden flex flex-col justify-between"
+                          className="rounded-3xl bg-[var(--panel)]/85 backdrop-blur-md border border-white/[0.09] overflow-hidden flex flex-col justify-between hover:border-[color-mix(in_srgb,var(--gold2)_28%,transparent)] transition-colors"
                         >
                           {post.imageUrl && (
                             <div className="w-full max-h-64 overflow-hidden bg-black border-b border-white/[0.07]">
@@ -1066,7 +1066,7 @@ export function GuildsView({
                 ) : (
                   <>
                     {/* Shop Header Banner */}
-                    <div className="relative h-40 sm:h-52 rounded-3xl overflow-hidden bg-[#000000] border border-[var(--border-soft)]">
+                    <div className="relative h-40 sm:h-52 rounded-3xl overflow-hidden bg-[var(--panel)] border border-[var(--border-soft)]">
                       <GuildBannerImg
                         src={guildShop.shopBanner}
                         fallbackSrc={activeGuild.image}
@@ -1519,7 +1519,7 @@ export function GuildsView({
                           className="w-16 h-16 sm:w-20 sm:h-20 rounded-full p-[2px] shrink-0"
                           style={{ background: 'var(--gold-grad)' }}
                         >
-                          <div className="w-full h-full rounded-full overflow-hidden bg-[#0a0a0a] text-[var(--gold1)] flex items-center justify-center">
+                          <div className="w-full h-full rounded-full overflow-hidden bg-[var(--panel2)] text-[var(--gold1)] flex items-center justify-center">
                             <GuildAvatarImg
                               pfpUrl={g.images.pfp}
                               bannerUrl={bannerSrc}

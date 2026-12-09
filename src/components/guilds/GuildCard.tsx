@@ -49,7 +49,7 @@ export function GuildCard({
             className="w-11 h-11 rounded-full p-[1.5px] shrink-0"
             style={{ background: 'var(--gold-grad)' }}
           >
-            <span className="w-full h-full rounded-full overflow-hidden bg-[#0a0a0a] text-[var(--gold-ink)] flex items-center justify-center">
+            <span className="w-full h-full rounded-full overflow-hidden bg-[var(--panel2)] text-[var(--gold-ink)] flex items-center justify-center">
               <GuildAvatarImg
                 pfpUrl={guild.images.pfp}
                 bannerUrl={bannerFallback}

@@ -461,7 +461,7 @@ export function ChatView({
               score: 0,
               display: '',
               rankTitle: lm.rank?.title,
-              accent: '#8b7cf6',
+              accent: '#c9a24d',
               avatarUrl: lm.avatarUrl,
             });
           }
