@@ -42,6 +42,14 @@ const loadLeaderboardView = () => import('./components/LeaderboardView').then((m
 const loadLoginView = () => import('./components/LoginView').then((m) => ({ default: m.LoginView }));
 const loadPlayerProfileView = () => import('./components/PlayerProfileView').then((m) => ({ default: m.PlayerProfileView }));
 const loadPokemonView = () => import('./components/PokemonView').then((m) => ({ default: m.PokemonView }));
+const loadPokemonBattleScreen = () =>
+  import('./components/pokemon/PokemonBattleScreen').then((m) => ({
+    default: m.PokemonBattleScreen,
+  }));
+const loadPokemonGameShell = () =>
+  import('./components/pokemon/PokemonGameShell').then((m) => ({
+    default: m.PokemonGameShell,
+  }));
 const loadPremiumView = () => import('./components/PremiumView').then((m) => ({ default: m.PremiumView }));
 const loadProfileView = () => import('./components/ProfileView').then((m) => ({ default: m.ProfileView }));
 const loadSeasonView = () => import('./components/SeasonView').then((m) => ({ default: m.SeasonView }));
@@ -56,6 +64,8 @@ const LeaderboardView = lazy(loadLeaderboardView);
 const LoginView = lazy(loadLoginView);
 const PlayerProfileView = lazy(loadPlayerProfileView);
 const PokemonView = lazy(loadPokemonView);
+const PokemonBattleScreen = lazy(loadPokemonBattleScreen);
+const PokemonGameShell = lazy(loadPokemonGameShell);
 const PremiumView = lazy(loadPremiumView);
 const ProfileView = lazy(loadProfileView);
 const SeasonView = lazy(loadSeasonView);
@@ -126,14 +136,21 @@ import {
   type QuestProgressItem,
 } from './engine/gameRules';
 import {
+  clearUnreadChat,
   countUnreadNotifications,
+  GUILD_CHAT_THREAD_KEY,
+  incrementUnreadChat,
   loadNotificationsFromStorage,
+  loadUnreadChatMapFromStorage,
   markAllNotificationsRead,
   markNotificationRead,
   pushAppNotification,
   syncQuestReadyNotifications,
+  totalUnreadChatCount,
   type AppNotification,
+  type UnreadChatMap,
 } from './engine/notifications';
+import { buildChatNotificationTag, decideChatAlert, isMentioned } from './engine/chatAlerts';
 import {
   buyBotShopItem,
   checkBotSession,
@@ -179,6 +196,7 @@ import {
 } from './services/firebaseClient';
 import {
   dispatchSystemNotification,
+  getNotificationPermissionState,
   playSoftNotificationChime,
   registerNotificationServiceWorker,
   requestSystemNotificationPermission,
@@ -187,6 +205,7 @@ import { useWorldState } from './hooks/useWorldState';
 
 const PREFS_KEY = 'astral_fantasy_prefs_v1';
 const NOTIFICATIONS_KEY = 'astral_fantasy_notifications_v1';
+const UNREAD_CHAT_KEY = 'astral_fantasy_unread_chat_v1';
 
 const DESKTOP_NAV_ITEMS: {
   id: 'home' | 'shop' | 'season' | 'guilds' | 'pokemon' | 'ranks' | 'chat';
@@ -291,6 +310,9 @@ export default function App() {
   const [initialPokemonDexId, setInitialPokemonDexId] = useState<number | null>(
     initialRoute.pokemonDexId ?? null
   );
+  const [pokemonBattleOpen, setPokemonBattleOpen] = useState(false);
+  const [pokemonGameOpen, setPokemonGameOpen] = useState(false);
+  const [gameAutosaveSignal, setGameAutosaveSignal] = useState(0);
   const [profileSubTab, setProfileSubTab] = useState<ProfileSubTab>(
     initialRoute.profileSubTab ?? 'overview'
   );
@@ -309,6 +331,11 @@ export default function App() {
   const [previewProfileTheme, setPreviewProfileTheme] = useState<ProfileThemeId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [activeChatThread, setActiveChatThread] = useState<{
+    channel: ChatChannelTab;
+    threadKey: string;
+    roomId?: string;
+  } | null>(null);
   const [notifications, setNotifications] = useState<AppNotification[]>(() => {
     try {
       return loadNotificationsFromStorage(localStorage.getItem(NOTIFICATIONS_KEY));
@@ -344,7 +371,23 @@ export default function App() {
     undefined
   );
   const [blockedUsers, setBlockedUsers] = useState<BlockedUserEntry[]>([]);
-  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [unreadChatByThread, setUnreadChatByThread] = useState<UnreadChatMap>(() => {
+    try {
+      return loadUnreadChatMapFromStorage(localStorage.getItem(UNREAD_CHAT_KEY));
+    } catch {
+      return {};
+    }
+  });
+  const unreadChatCount = totalUnreadChatCount(unreadChatByThread);
+  // Distinct species caught, used by the game shell's save card.
+  const countCaughtDex = (() => {
+    const seen = new Set<number>();
+    for (const stack of state.inventory) {
+      const id = Number((stack as { dexId?: number }).dexId);
+      if (Number.isFinite(id) && id > 0) seen.add(id);
+    }
+    return seen.size;
+  })();
   const [rawBotInventory, setRawBotInventory] = useState<InventoryStack[]>([]);
   const [adventureChestItems, setAdventureChestItems] = useState<InventoryStack[]>([]);
   const stateRef = useRef(state);
@@ -353,16 +396,55 @@ export default function App() {
   const blockedUsersRef = useRef(blockedUsers);
   const adventureChestRef = useRef(adventureChestItems);
   const rawBotInventoryRef = useRef(rawBotInventory);
+  const activeThreadRef = useRef<{ channel: ChatChannelTab; threadKey: string } | null>(null);
   const dmTimestampsRef = useRef<Map<string, number> | null>(null);
   const lastGlobalMsgMsRef = useRef<number>(Date.now());
   const lastGuildMsgTsRef = useRef<number | null>(null);
+  const notificationPromptedRef = useRef(false);
+  const selfSentDmRoomsRef = useRef<Map<string, number>>(new Map());
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
   useEffect(() => {
     tabRef.current = tab;
-    if (tab === 'chat') setUnreadChatCount(0);
   }, [tab]);
+
+  useEffect(() => {
+    activeThreadRef.current = activeChatThread
+      ? { channel: activeChatThread.channel, threadKey: activeChatThread.threadKey }
+      : null;
+  }, [activeChatThread]);
+
+  // Leaving the chat tab means nothing is on screen anymore.
+  useEffect(() => {
+    if (tab === 'chat') return;
+    setActiveChatThread(null);
+  }, [tab]);
+
+  // Persist per-conversation unread badges so they survive a reload.
+  useEffect(() => {
+    try {
+      localStorage.setItem(UNREAD_CHAT_KEY, JSON.stringify(unreadChatByThread));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [unreadChatByThread]);
+
+  // The conversation on screen is read: clear its badge and drop any
+  // notification-center entries pointing at it.
+  const activeThreadKey =
+    tab === 'chat' ? activeChatThread?.threadKey ?? null : null;
+  useEffect(() => {
+    if (!activeThreadKey) return;
+    setUnreadChatByThread((prev) => clearUnreadChat(prev, activeThreadKey));
+    setNotifications((prev) =>
+      prev.some((n) => !n.read && n.threadKey === activeThreadKey)
+        ? prev.map((n) =>
+            !n.read && n.threadKey === activeThreadKey ? { ...n, read: true } : n
+          )
+        : prev
+    );
+  }, [activeThreadKey]);
   useEffect(() => {
     playerStylesRef.current = playerStyles;
   }, [playerStyles]);
@@ -733,6 +815,113 @@ export default function App() {
     };
   }, [state.signedIn, state.uid, state.settings.botApiUrl]);
 
+  /**
+   * Single funnel for every incoming chat message, shared by the DM, global and
+   * guild watchers. It decides whether to stay silent (thread already open),
+   * bump a per-conversation badge, pop an in-app notification, and/or ask the
+   * OS for a push. Suppression is per-conversation, not per-tab, so a DM that
+   * lands while you read #global still reaches you.
+   */
+  const raiseChatAlert = useCallback(
+    (input: {
+      threadKey: string;
+      threadLabel: string;
+      messageId: string;
+      senderName: string;
+      body: string;
+      createdAtMs: number;
+      avatarUrl?: string | null;
+      isOwnMessage: boolean;
+      isBlocked: boolean;
+      isNew: boolean;
+      alertsEnabled: boolean;
+      kind: 'dm' | 'mention' | 'chat' | 'guild';
+      route: AppRoute;
+      /** Tag used for the OS push so a busy thread replaces its own alert. */
+      pushUrl?: string;
+    }) => {
+      const onChatTab = tabRef.current === 'chat';
+      const viewingThisThread =
+        onChatTab && activeThreadRef.current?.threadKey === input.threadKey;
+      const decision = decideChatAlert({
+        isOwnMessage: input.isOwnMessage,
+        isBlocked: input.isBlocked,
+        isNew: input.isNew,
+        onChatTab,
+        documentVisible: !document.hidden,
+        viewingThisThread,
+        alertsEnabled: input.alertsEnabled,
+      });
+
+      if (decision.action === 'ignore') return;
+
+      setUnreadChatByThread((prev) => incrementUnreadChat(prev, input.threadKey));
+      if (decision.action === 'unread-only') return;
+
+      const settingsNow = stateRef.current.settings;
+      const safeBody =
+        input.body.trim() ||
+        (input.kind === 'dm' ? 'Sent you a private message.' : 'New message.');
+
+      setNotifications((prev) =>
+        pushAppNotification(prev, {
+          id: `${input.threadKey}-${input.messageId}`,
+          kind: input.kind,
+          title: input.threadLabel,
+          body: safeBody,
+          createdAtMs: input.createdAtMs,
+          read: false,
+          avatarUrl: input.avatarUrl,
+          route: input.route,
+          threadKey: input.threadKey,
+        })
+      );
+
+      if (decision.playSound && settingsNow.notificationSound && settingsNow.sfx) {
+        playSoftNotificationChime(settingsNow.volume);
+      }
+      if (decision.showToast) {
+        showToast(
+          input.kind === 'mention'
+            ? `${input.senderName} mentioned you`
+            : `${input.threadLabel}: ${safeBody}`
+        );
+      }
+      // First time a chat alert actually needs the OS, ask once. Browsers only
+      // allow this from a user-gesture-adjacent moment, so it is deferred until
+      // something real arrives rather than nagging on launch.
+      if (
+        settingsNow.browserNotifications &&
+        getNotificationPermissionState() === 'default' &&
+        !notificationPromptedRef.current
+      ) {
+        notificationPromptedRef.current = true;
+        void requestSystemNotificationPermission().then((nextPerm) => {
+          if (nextPerm === 'denied') return;
+          showToast('System alerts enabled for chat notifications.');
+        });
+      }
+      if (decision.action === 'notify-and-push' && settingsNow.browserNotifications) {
+        void dispatchSystemNotification({
+          title: input.threadLabel,
+          body: safeBody,
+          icon: input.avatarUrl || undefined,
+          tag: buildChatNotificationTag(input.threadKey),
+          url: input.pushUrl || '/chat',
+        });
+      }
+    },
+    [showToast]
+  );
+
+  // Room docs only carry `updatedAt`, not the last author, so a send of your
+  // own looks identical to an incoming message one snapshot later. Remember
+  // which rooms you just wrote to and swallow exactly that one echo.
+  const noteDmActivity = useCallback((roomId: string) => {
+    if (!roomId) return;
+    selfSentDmRoomsRef.current.set(roomId, Date.now());
+  }, []);
+
   // Outside-of-app & in-app unread DM notifications watcher
   useEffect(() => {
     if (!firebaseUser) return;
@@ -750,57 +939,53 @@ export default function App() {
         }
         dmTimestampsRef.current = nextMap;
         const settingsNow = stateRef.current.settings;
-        if (!settingsNow.notifyDms) return;
 
+        // Every DM room whose updatedAt advanced is a real arrival. Handling
+        // all of them (not just the first) means a burst of DMs can no longer
+        // leave later rooms silently unread.
         for (const r of rooms) {
           const oldTs = prevMap.get(r.id);
           if (oldTs !== undefined && r.updatedAtMs <= oldTs) continue;
           if (oldTs === undefined && Date.now() - r.updatedAtMs > 15_000) continue;
+
+          // Our own send: drop the echo once, then let later arrivals through.
+          const selfSentAt = selfSentDmRoomsRef.current.get(r.id);
+          if (selfSentAt !== undefined) {
+            selfSentDmRoomsRef.current.delete(r.id);
+            if (Date.now() - selfSentAt < 20_000) continue;
+          }
 
           const otherUid =
             r.memberAUid === firebaseUser.uid ? r.memberBUid : r.memberAUid;
           const isBlocked = blockedUsersRef.current.some(
             (b) => b.uid === otherUid || (r.otherAstralUid && b.astralUid === r.otherAstralUid)
           );
-          if (isBlocked) continue;
 
-          const viewingChat = tabRef.current === 'chat' && !document.hidden;
-          if (!viewingChat) {
-            setUnreadChatCount((c) => c + 1);
-            setNotifications((prev) =>
-              pushAppNotification(prev, {
-                id: `dm-${r.id}-${r.updatedAtMs}`,
-                kind: 'dm',
-                title: `New DM · ${r.title}`,
-                body: 'Tap to open direct conversation and reply.',
-                createdAtMs: r.updatedAtMs || Date.now(),
-                read: false,
-                avatarUrl: r.otherAvatar,
-                route: {
-                  tab: 'chat',
-                  chatChannel: 'dm',
-                  chatTargetUid: r.otherAstralUid || otherUid,
-                },
-              })
-            );
-            if (settingsNow.notificationSound && settingsNow.sfx) {
-              playSoftNotificationChime(settingsNow.volume);
-            }
-            if (settingsNow.browserNotifications) {
-              void dispatchSystemNotification({
-                title: `New DM · ${r.title}`,
-                body: 'Open Astral Chats to read and reply.',
-                tag: `dm-${r.id}`,
-                url: '/chat?channel=dm',
-              });
-            }
-          }
-          break;
+          raiseChatAlert({
+            threadKey: r.id,
+            threadLabel: r.title || 'Direct Message',
+            messageId: String(r.updatedAtMs),
+            senderName: r.title || 'Hunter',
+            body: 'Sent you a private message.',
+            createdAtMs: r.updatedAtMs || Date.now(),
+            avatarUrl: r.otherAvatar,
+            isOwnMessage: false,
+            isBlocked,
+            isNew: true,
+            alertsEnabled: Boolean(settingsNow.notifyDms),
+            kind: 'dm',
+            route: {
+              tab: 'chat',
+              chatChannel: 'dm',
+              chatTargetUid: r.otherAstralUid || otherUid,
+            },
+            pushUrl: `/chat?channel=dm&target=${encodeURIComponent(r.otherAstralUid || otherUid || '')}`,
+          });
         }
       },
       () => {}
     );
-  }, [firebaseUser]);
+  }, [firebaseUser, raiseChatAlert]);
 
   // Global mention / Global stream notifications watcher
   useEffect(() => {
@@ -825,36 +1010,27 @@ export default function App() {
               const isBlocked = blockedUsersRef.current.some(
                 (b) => b.uid === m.senderUid || (m.senderAstralUid && b.astralUid === m.senderAstralUid)
               );
-              if (isBlocked) continue;
-              const mentioned = Boolean(myName && m.body.toLowerCase().includes(`@${myName}`));
+              const mentioned = isMentioned(m.body, myName);
+              // Mentions always alert; ordinary global chatter only when the
+              // user opted into global notifications.
               if (!mentioned && !settingsNow.notifyGlobal) continue;
-              const viewingChat = tabRef.current === 'chat' && !document.hidden;
-              if (!viewingChat) {
-                setUnreadChatCount((c) => c + 1);
-                setNotifications((prev) =>
-                  pushAppNotification(prev, {
-                    id: `global-${m.id}`,
-                    kind: mentioned ? 'mention' : 'chat',
-                    title: mentioned ? `${m.senderName} mentioned you` : `#global-realm · ${m.senderName}`,
-                    body: m.body || 'Shared an attachment in realm chat.',
-                    createdAtMs: m.createdAtMs || Date.now(),
-                    read: false,
-                    avatarUrl: m.senderAvatar,
-                    route: { tab: 'chat', chatChannel: 'global' },
-                  })
-                );
-                if (settingsNow.notificationSound && settingsNow.sfx) {
-                  playSoftNotificationChime(settingsNow.volume);
-                }
-                if (settingsNow.browserNotifications) {
-                  void dispatchSystemNotification({
-                    title: mentioned ? `${m.senderName} mentioned you` : `#global-realm · ${m.senderName}`,
-                    body: m.body || 'Shared an attachment in realm chat.',
-                    tag: `global-${m.id}`,
-                    url: '/chat?channel=global',
-                  });
-                }
-              }
+
+              raiseChatAlert({
+                threadKey: 'global',
+                threadLabel: mentioned ? `${m.senderName} mentioned you` : `#global-realm · ${m.senderName}`,
+                messageId: m.id,
+                senderName: m.senderName,
+                body: m.body || 'Shared an attachment in realm chat.',
+                createdAtMs: m.createdAtMs || Date.now(),
+                avatarUrl: m.senderAvatar,
+                isOwnMessage: false,
+                isBlocked,
+                isNew: true,
+                alertsEnabled: mentioned || Boolean(settingsNow.notifyGlobal),
+                kind: mentioned ? 'mention' : 'chat',
+                route: { tab: 'chat', chatChannel: 'global' },
+                pushUrl: '/chat?channel=global',
+              });
             }
             lastGlobalMsgMsRef.current = newest;
           },
@@ -867,12 +1043,12 @@ export default function App() {
       active = false;
       unsub?.();
     };
-  }, [firebaseUser, state.settings.notifyGlobal, state.settings.notifyMentions]);
+  }, [firebaseUser, state.settings.notifyGlobal, state.settings.notifyMentions, raiseChatAlert]);
 
   // Guild chat live alerts watcher
   useEffect(() => {
     lastGuildMsgTsRef.current = null;
-    if (!state.signedIn || !state.guildId || !state.settings.notifyGuild) return;
+    if (!state.signedIn || !state.guildId) return;
     let active = true;
     const pollGuildChat = async () => {
       if (!active || !state.guildId) return;
@@ -889,36 +1065,25 @@ export default function App() {
       if (msgs.length === 0) return;
       let newest = lastGuildMsgTsRef.current;
       const settingsNow = stateRef.current.settings;
-      const viewingChat = tabRef.current === 'chat' && !document.hidden;
       for (const m of msgs) {
         if (m.createdAt > newest) newest = m.createdAt;
         if (m.senderUid === stateRef.current.uid) continue;
-        if (!viewingChat) {
-          setUnreadChatCount((c) => c + 1);
-          setNotifications((prev) =>
-            pushAppNotification(prev, {
-              id: `guild-${m.id}`,
-              kind: 'guild',
-              title: `Guild Chat · ${m.senderName}`,
-              body: m.body || 'New message in your guild hall.',
-              createdAtMs: m.createdAt || Date.now(),
-              read: false,
-              avatarUrl: m.senderAvatar,
-              route: { tab: 'chat', chatChannel: 'guild' },
-            })
-          );
-          if (settingsNow.notificationSound && settingsNow.sfx) {
-            playSoftNotificationChime(settingsNow.volume);
-          }
-          if (settingsNow.browserNotifications) {
-            void dispatchSystemNotification({
-              title: `Guild Chat · ${m.senderName}`,
-              body: m.body || 'New message in your guild hall.',
-              tag: `guild-${m.id}`,
-              url: '/chat?channel=guild',
-            });
-          }
-        }
+        raiseChatAlert({
+          threadKey: GUILD_CHAT_THREAD_KEY,
+          threadLabel: `Guild Chat · ${m.senderName}`,
+          messageId: m.id,
+          senderName: m.senderName,
+          body: m.body || 'New message in your guild hall.',
+          createdAtMs: m.createdAt || Date.now(),
+          avatarUrl: m.senderAvatar,
+          isOwnMessage: false,
+          isBlocked: false,
+          isNew: true,
+          alertsEnabled: Boolean(settingsNow.notifyGuild),
+          kind: 'guild',
+          route: { tab: 'chat', chatChannel: 'guild' },
+          pushUrl: '/chat?channel=guild',
+        });
       }
       lastGuildMsgTsRef.current = newest;
     };
@@ -930,7 +1095,9 @@ export default function App() {
       active = false;
       window.clearInterval(timer);
     };
-  }, [state.signedIn, state.guildId, state.settings.botApiUrl, state.settings.notifyGuild]);
+    // Note: notifyGuild is read live from stateRef so toggling it does not
+    // tear down the poller (which would re-seed and lose messages).
+  }, [state.signedIn, state.guildId, state.settings.botApiUrl, raiseChatAlert]);
 
   // Keep claimable quests synced in Notification Center
   useEffect(() => {
@@ -2054,7 +2221,45 @@ export default function App() {
             onBack={handleBack}
           />
         )}
-        {tab === 'pokemon' && (
+        {tab === 'pokemon' && pokemonGameOpen && (
+          <PokemonGameShell
+            trainerName={state.settings.name || 'Trainer'}
+            level={state.level}
+            dexCaught={countCaughtDex}
+            dexSeen={pokemonRegions.length > 0 ? countCaughtDex : 0}
+            autosaveSignal={gameAutosaveSignal}
+            onToast={showToast}
+            onExit={() => setPokemonGameOpen(false)}
+            onOpenTab={(nextTab) => {
+              setPokemonGameOpen(false);
+              handleNavigate(nextTab);
+            }}
+          />
+        )}
+        {tab === 'pokemon' && !pokemonGameOpen && pokemonBattleOpen && (
+          <PokemonBattleScreen
+            baseUrl={state.settings.botApiUrl}
+            onExit={() => {
+              setPokemonBattleOpen(false);
+              setGameAutosaveSignal((n) => n + 1);
+            }}
+            onToast={showToast}
+            onNotify={(title, body) =>
+              setNotifications((prev) =>
+                pushAppNotification(prev, {
+                  id: `pokemon-${Date.now()}`,
+                  kind: 'system',
+                  title,
+                  body,
+                  createdAtMs: Date.now(),
+                  read: false,
+                  route: { tab: 'pokemon' },
+                })
+              )
+            }
+          />
+        )}
+        {tab === 'pokemon' && !pokemonGameOpen && !pokemonBattleOpen && (
           <PokemonView
             state={state}
             regions={pokemonRegions}
@@ -2065,6 +2270,8 @@ export default function App() {
               updateInScreenRoute({ tab: 'pokemon', pokemonDexId: dexId });
             }}
             onRequireLogin={() => handleNavigate('login')}
+            onStartBattle={() => setPokemonBattleOpen(true)}
+            onOpenGame={() => setPokemonGameOpen(true)}
             onBack={handleBack}
           />
         )}
@@ -2108,6 +2315,9 @@ export default function App() {
             floatingNavBar={state.settings.floatingNavBar}
             hideBottomNav={hideMobileBottomNav}
             onActiveDmChange={setInActiveDmThread}
+            onActiveThreadChange={setActiveChatThread}
+            unreadByThread={unreadChatByThread}
+            onDmActivity={noteDmActivity}
             onChannelUrlChange={(channel, targetUid) => {
               setChatChannel(channel);
               if (channel === 'dm' && targetUid !== undefined) {

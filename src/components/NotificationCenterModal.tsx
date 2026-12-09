@@ -120,7 +120,8 @@ export function NotificationCenterModal({
                 Background Push Alerts
               </div>
               <div className="text-[length:var(--fs-2xs)] text-[var(--muted)]">
-                Get pinged for DMs, @mentions, and guild messages outside the app.
+                Get pinged for DMs, @mentions, and guild messages even when you
+                are reading a different conversation.
               </div>
             </div>
             <button

@@ -48,6 +48,15 @@ import { useChatComposerState } from '../hooks/useChatComposerState';
 
 export type ChatChannelTab = 'global' | 'guild' | 'dm';
 
+/** The conversation currently rendered in the chat viewport. */
+export interface ActiveChatThread {
+  channel: ChatChannelTab;
+  /** DM room id; undefined for global/guild. */
+  roomId?: string;
+  /** Stable unread key: 'global', 'guild', or the DM room id. */
+  threadKey: string;
+}
+
 interface ChatViewProps {
   state: PlayerState;
   firebaseUser: User | null;
@@ -62,13 +71,40 @@ interface ChatViewProps {
   initialDmTargetName?: string | null;
   floatingNavBar?: boolean;
   hideBottomNav?: boolean;
+  /** Per-conversation unread counts keyed by 'global' | 'guild' | DM room id. */
+  unreadByThread?: Record<string, number>;
+  /** Called after you send in a DM so your own message never alerts you back. */
+  onDmActivity?: (roomId: string) => void;
   onActiveDmChange?: (active: boolean) => void;
+  /**
+   * Reports which conversation is actually on screen so App can suppress
+   * notifications for the thread being read and badge every other one.
+   * `null` means no conversation is open (DM directory, guild chat locked...).
+   */
+  onActiveThreadChange?: (thread: ActiveChatThread | null) => void;
   onChannelUrlChange?: (channel: ChatChannelTab, targetUid?: string | null) => void;
   onRequireLogin: () => void;
   onOpenPlayer: (uid: string) => void;
   onOpenGuilds: () => void;
   onBack: () => void;
   onToast: (msg: string) => void;
+}
+
+
+function UnreadPill({ count, compact = false }: { count: number; compact?: boolean }) {
+  if (!count || count <= 0) return null;
+  return (
+    <span
+      aria-label={`${count} unread`}
+      className={`rounded-full gold-fill text-[var(--gold-text)] font-extrabold tabular-nums flex items-center justify-center shrink-0 ${
+        compact
+          ? 'min-w-[16px] h-4 px-1 text-[length:var(--fs-2xs)]'
+          : 'min-w-[18px] h-[18px] px-1.5 text-[length:var(--fs-2xs)]'
+      }`}
+    >
+      {count > 99 ? '99+' : count}
+    </span>
+  );
 }
 
 
@@ -99,7 +135,10 @@ export function ChatView({
   initialDmTargetName = null,
   floatingNavBar = true,
   hideBottomNav = false,
+  unreadByThread = {},
+  onDmActivity,
   onActiveDmChange,
+  onActiveThreadChange,
   onChannelUrlChange,
   onRequireLogin,
   onOpenPlayer,
@@ -396,6 +435,43 @@ export function ChatView({
   const activeFirestoreRoom =
     channel === 'global' ? globalRoom : channel === 'dm' ? activeDmRoom : null;
 
+  // Tell App which conversation is genuinely on screen. This is what lets
+  // notifications fire for *other* rooms while the chat tab is open, and what
+  // stops a popup from firing for the thread the user is already reading.
+  useEffect(() => {
+    if (!onActiveThreadChange) return;
+    if (!state.signedIn || !firebaseUser) {
+      onActiveThreadChange(null);
+      return () => onActiveThreadChange(null);
+    }
+    if (channel === 'dm' && !activeDmRoom) {
+      onActiveThreadChange(null);
+      return () => onActiveThreadChange(null);
+    }
+    if (channel === 'guild' && !myGuild) {
+      onActiveThreadChange(null);
+      return () => onActiveThreadChange(null);
+    }
+    onActiveThreadChange({
+      channel,
+      roomId: channel === 'dm' ? activeDmRoom?.id : undefined,
+      threadKey:
+        channel === 'dm'
+          ? activeDmRoom?.id ?? ''
+          : channel === 'guild'
+            ? 'guild'
+            : 'global',
+    });
+    return () => onActiveThreadChange(null);
+  }, [
+    channel,
+    activeDmRoom,
+    myGuild,
+    state.signedIn,
+    firebaseUser,
+    onActiveThreadChange,
+  ]);
+
   useEffect(() => {
     if (!firebaseUser || !activeFirestoreRoom) {
       setMessages([]);
@@ -583,6 +659,7 @@ export function ChatView({
     if (!firebaseUser || !activeFirestoreRoom || activeFirestoreRoom.id !== entry.roomId) return;
     setOutbox((prev) => prev.map((e) => (e.id === entry.id ? { ...e, status: 'sending' } : e)));
     try {
+      if (activeFirestoreRoom.type === 'dm') onDmActivity?.(activeFirestoreRoom.id);
       await sendFirestoreChatMessage(activeFirestoreRoom, firebaseUser, state, entry.body, {
         ...(entry.replyToId
           ? {
@@ -861,6 +938,40 @@ export function ChatView({
   ]);
 
   const composerFloatingAboveNav = Boolean(floatingNavBar && !hideBottomNav);
+
+  const dmUnreadTotal = dmRooms.reduce(
+    (sum, room) => sum + (unreadByThread[room.id] ?? 0),
+    0
+  );
+
+  const [dismissedUnreadTotal, setDismissedUnreadTotal] = useState(0);
+
+  // Threads with unread messages that are NOT the one currently on screen.
+  const unreadElsewhereAll = (
+    [
+      { key: 'global', label: 'Global Realm' },
+      { key: 'guild', label: myGuild?.name || 'Guild Chat' },
+      ...dmRooms.map((room) => ({ key: room.id, label: room.title })),
+    ] as { key: string; label: string }[]
+  )
+    .filter((entry) => (unreadByThread[entry.key] ?? 0) > 0)
+    .filter((entry) => !(channel === 'dm' && activeDmRoom?.id === entry.key))
+    .filter(
+      (entry) =>
+        !(channel !== 'dm' && (channel === 'guild' ? entry.key === 'guild' : entry.key === 'global'))
+    );
+
+  // A dismissal only silences the bar until another message lands.
+  useEffect(() => {
+    if (unreadElsewhereAll.length === 0) setDismissedUnreadTotal(0);
+  }, [unreadElsewhereAll.length]);
+
+  const unreadElsewhereNow = unreadElsewhereAll.reduce(
+    (sum, entry) => sum + (unreadByThread[entry.key] ?? 0),
+    0
+  );
+  const unreadElsewhere =
+    unreadElsewhereNow > dismissedUnreadTotal ? unreadElsewhereAll : [];
 
   const headerTitle =
     channel === 'global'
@@ -1219,6 +1330,7 @@ export function ChatView({
                 <GoldIcon name="globe" className="w-3.5 h-3.5" />
               </span>
               <span className="truncate flex-1 text-left">Global Realm</span>
+              <UnreadPill count={unreadByThread.global ?? 0} />
             </button>
 
             <button
@@ -1240,6 +1352,7 @@ export function ChatView({
               <span className="truncate flex-1 text-left">
                 {myGuild ? myGuild.name : 'Guild Hall'}
               </span>
+              <UnreadPill count={unreadByThread.guild ?? 0} />
               {!myGuild && (
                 <GoldIcon name="lock" className="w-3.5 h-3.5 text-[var(--muted)] shrink-0" />
               )}
@@ -1258,6 +1371,7 @@ export function ChatView({
                 <GoldIcon name="chat" className="w-3.5 h-3.5" />
               </span>
               <span className="truncate flex-1 text-left">Direct Messages</span>
+              <UnreadPill count={dmUnreadTotal} />
               {dmRooms.length > 0 && (
                 <span className="text-[length:var(--fs-2xs)] font-bold text-[var(--gold-ink)] tabular-nums">
                   {dmRooms.length}
@@ -1362,8 +1476,11 @@ export function ChatView({
                         </span>
                         <span className="truncate">{room.title}</span>
                       </span>
-                      <span className="text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums shrink-0">
-                        {formatDiscordCompactTime(room.updatedAtMs)}
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        <UnreadPill count={unreadByThread[room.id] ?? 0} compact />
+                        <span className="text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums">
+                          {formatDiscordCompactTime(room.updatedAtMs)}
+                        </span>
                       </span>
                     </button>
                   );
@@ -1626,36 +1743,42 @@ export function ChatView({
               >
                 {(
                   [
-                    { id: 'global', label: 'Global' },
-                    { id: 'dms', tabId: 'dm', label: dmRooms.length > 0 ? `DMs (${dmRooms.length})` : 'DMs' },
-                    { id: 'guild', label: 'Guild Chat' },
-                  ] as const
-                ).map((item) => {
-                  const tabId = 'tabId' in item ? item.tabId : item.id;
-                  const active = channel === tabId;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => switchChannel(tabId)}
-                      className={`relative min-h-[40px] px-2 text-xs font-bold whitespace-nowrap truncate cursor-pointer transition-colors ${
-                        active
-                          ? 'text-[var(--gold-ink)]'
-                          : 'text-[var(--muted)] hover:text-[var(--ink)]'
-                      }`}
-                    >
-                      {item.label}
-                      {active && (
-                        <span
-                          className="absolute bottom-0 inset-x-4 h-[2px] rounded-full gold-fill"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
+                    { id: 'global', label: 'Global', unread: unreadByThread.global ?? 0 },
+                    {
+                      id: 'dms',
+                      tabId: 'dm',
+                      label: dmRooms.length > 0 ? `DMs (${dmRooms.length})` : 'DMs',
+                      unread: dmUnreadTotal,
+                    },
+                    { id: 'guild', label: 'Guild Chat', unread: unreadByThread.guild ?? 0 },
+                  ].map((item) => {
+                    const tabId = ('tabId' in item ? item.tabId : item.id) as ChatChannelTab;
+                    const active = channel === tabId;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => switchChannel(tabId)}
+                        className={`relative min-h-[40px] px-2 text-xs font-bold whitespace-nowrap truncate cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 ${
+                          active
+                            ? 'text-[var(--gold-ink)]'
+                            : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        <span className="truncate">{item.label}</span>
+                        <UnreadPill count={item.unread} compact />
+                        {active && (
+                          <span
+                            className="absolute bottom-0 inset-x-4 h-[2px] rounded-full gold-fill"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    );
+                  })
+                )}
               </div>
             </>
           )}
@@ -1864,7 +1987,58 @@ export function ChatView({
 
         {/* Stage Content + Optional Right Roster Panel */}
         <div className="flex-1 min-h-0 flex">
-          <div key={stagePaneKey} className="chat-pane-enter flex-1 min-w-0 min-h-0 flex flex-col">
+          <div
+            key={stagePaneKey}
+            className="chat-pane-enter relative flex-1 min-w-0 min-h-0 flex flex-col"
+          >
+            {/* In-chat arrival bar: something landed in a conversation you are not reading */}
+            {unreadElsewhere.length > 0 && (
+              <div className="absolute top-2 inset-x-0 z-30 flex justify-center px-3 pointer-events-none">
+                <div className="pointer-events-auto flex items-center gap-2 pl-2 pr-1 py-1 rounded-full bg-[var(--panel)]/96 backdrop-blur-xl border border-[color-mix(in_srgb,var(--gold2)_45%,transparent)] shadow-[0_14px_38px_rgba(0,0,0,0.7)] max-w-full">
+                  <span className="w-6 h-6 rounded-full bg-[var(--panel2)] border border-[var(--border-soft)] flex items-center justify-center text-[var(--gold-ink)] shrink-0">
+                    <GoldIcon name="bell" className="w-3 h-3" />
+                  </span>
+                  <span className="text-[length:var(--fs-2xs)] font-bold text-[var(--ink)] truncate">
+                    {unreadElsewhere.length === 1
+                      ? `New in ${unreadElsewhere[0].label}`
+                      : `${unreadElsewhere.length} conversations have new messages`}
+                  </span>
+                  {unreadElsewhere.slice(0, 2).map((entry) => (
+                    <button
+                      key={entry.key}
+                      type="button"
+                      onClick={() => {
+                        if (entry.key === 'global') switchChannel('global');
+                        else if (entry.key === 'guild') switchChannel('guild');
+                        else {
+                          const room = dmRooms.find((r) => r.id === entry.key);
+                          if (room) handleSelectDmRoom(room);
+                          else switchChannel('dm');
+                        }
+                      }}
+                      className="px-2 py-1 rounded-full btn-outline-gold text-[length:var(--fs-2xs)] font-extrabold cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Open
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const newest = unreadElsewhere.reduce(
+                        (max, entry) => Math.max(max, unreadByThread[entry.key] ?? 0),
+                        0
+                      );
+                      setDismissedUnreadTotal(newest + unreadElsewhere.length);
+                    }}
+                    aria-label="Dismiss new message banner"
+                    className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer shrink-0"
+                  >
+                    <GoldIcon name="close" className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             {!state.signedIn ? (
               <>
                 <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-8 py-6 flex flex-col">
@@ -2095,6 +2269,7 @@ export function ChatView({
                             </div>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
+                            <UnreadPill count={unreadByThread[room.id] ?? 0} compact />
                             <span className="text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums">
                               {formatDiscordCompactTime(room.updatedAtMs)}
                             </span>

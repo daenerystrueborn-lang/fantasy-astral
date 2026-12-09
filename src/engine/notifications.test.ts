@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  clearAllUnreadChat,
+  clearUnreadChat,
   countUnreadNotifications,
+  incrementUnreadChat,
+  loadUnreadChatMapFromStorage,
+  totalUnreadChatCount,
   loadNotificationsFromStorage,
   markAllNotificationsRead,
   markNotificationRead,
@@ -104,4 +109,36 @@ test('syncQuestReadyNotifications adds ready quests and marks claimed ones read'
     1000
   );
   assert.equal(afterClaim[0].read, true);
+});
+
+test('unread chat map increments, clears per thread, and totals correctly', () => {
+  let map = loadUnreadChatMapFromStorage(null);
+  assert.deepEqual(map, {});
+
+  map = incrementUnreadChat(map, 'global');
+  map = incrementUnreadChat(map, 'global');
+  map = incrementUnreadChat(map, 'roomA');
+  assert.equal(map.global, 2);
+  assert.equal(map.roomA, 1);
+  assert.equal(totalUnreadChatCount(map), 3);
+
+  map = clearUnreadChat(map, 'global');
+  assert.equal(map.global, undefined);
+  assert.equal(totalUnreadChatCount(map), 1);
+
+  map = incrementUnreadChat(map, '');
+  assert.equal(totalUnreadChatCount(map), 1, 'blank thread keys are ignored');
+});
+
+test('unread chat map survives storage round-trip and drops junk', () => {
+  const loaded = loadUnreadChatMapFromStorage(
+    JSON.stringify({ global: 4, roomA: 0, roomB: 'nope', '': 9, roomC: 900 })
+  );
+  assert.deepEqual(loaded, { global: 4, roomC: 900 });
+  assert.deepEqual(loadUnreadChatMapFromStorage(JSON.stringify({ roomD: 5000 })), {
+    roomD: 999,
+  });
+  assert.deepEqual(loadUnreadChatMapFromStorage('not-json'), {});
+  assert.deepEqual(loadUnreadChatMapFromStorage(JSON.stringify([1, 2])), {});
+  assert.deepEqual(clearAllUnreadChat(), {});
 });

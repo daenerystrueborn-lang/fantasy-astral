@@ -19,6 +19,62 @@ export interface AppNotification {
   read: boolean;
   avatarUrl?: string | null;
   route?: AppRoute;
+  /** Conversation this alert belongs to ('global' | 'guild' | DM room id). */
+  threadKey?: string;
+}
+
+/**
+ * Unread counts keyed by conversation id.
+ * Keys are `global`, `guild`, or a DM room id.
+ */
+export type UnreadChatMap = Record<string, number>;
+
+export const GLOBAL_CHAT_THREAD_KEY = 'global';
+export const GUILD_CHAT_THREAD_KEY = 'guild';
+
+function isUnreadThreadKeyValid(key: unknown): key is string {
+  return typeof key === 'string' && key.trim().length > 0 && key.length <= 128;
+}
+
+export function loadUnreadChatMapFromStorage(raw: string | null): UnreadChatMap {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: UnreadChatMap = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!isUnreadThreadKeyValid(key)) continue;
+      const count = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : 0;
+      if (count > 0) out[key] = Math.min(count, 999);
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function incrementUnreadChat(map: UnreadChatMap, threadKey: string, by = 1): UnreadChatMap {
+  if (!isUnreadThreadKeyValid(threadKey) || by <= 0) return map;
+  return { ...map, [threadKey]: Math.min((map[threadKey] ?? 0) + by, 999) };
+}
+
+export function clearUnreadChat(map: UnreadChatMap, threadKey: string): UnreadChatMap {
+  if (!(threadKey in map)) return map;
+  const next = { ...map };
+  delete next[threadKey];
+  return next;
+}
+
+export function clearAllUnreadChat(): UnreadChatMap {
+  return {};
+}
+
+export function totalUnreadChatCount(map: UnreadChatMap): number {
+  let total = 0;
+  for (const count of Object.values(map)) {
+    if (Number.isFinite(count) && count > 0) total += count;
+  }
+  return total;
 }
 
 const VALID_KINDS = new Set<AppNotificationKind>([
@@ -64,6 +120,10 @@ export function loadNotificationsFromStorage(raw: string | null): AppNotificatio
         route:
           obj.route && typeof obj.route === 'object'
             ? (obj.route as AppRoute)
+            : undefined,
+        threadKey:
+          typeof obj.threadKey === 'string' && obj.threadKey.trim()
+            ? obj.threadKey.trim().slice(0, 128)
             : undefined,
       });
     }
