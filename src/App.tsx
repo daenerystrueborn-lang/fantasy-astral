@@ -42,6 +42,10 @@ const loadLeaderboardView = () => import('./components/LeaderboardView').then((m
 const loadLoginView = () => import('./components/LoginView').then((m) => ({ default: m.LoginView }));
 const loadPlayerProfileView = () => import('./components/PlayerProfileView').then((m) => ({ default: m.PlayerProfileView }));
 const loadPokemonView = () => import('./components/PokemonView').then((m) => ({ default: m.PokemonView }));
+const loadPokemonBattleScreen = () =>
+  import('./components/pokemon/PokemonBattleScreen').then((m) => ({
+    default: m.PokemonBattleScreen,
+  }));
 const loadPremiumView = () => import('./components/PremiumView').then((m) => ({ default: m.PremiumView }));
 const loadProfileView = () => import('./components/ProfileView').then((m) => ({ default: m.ProfileView }));
 const loadSeasonView = () => import('./components/SeasonView').then((m) => ({ default: m.SeasonView }));
@@ -56,6 +60,7 @@ const LeaderboardView = lazy(loadLeaderboardView);
 const LoginView = lazy(loadLoginView);
 const PlayerProfileView = lazy(loadPlayerProfileView);
 const PokemonView = lazy(loadPokemonView);
+const PokemonBattleScreen = lazy(loadPokemonBattleScreen);
 const PremiumView = lazy(loadPremiumView);
 const ProfileView = lazy(loadProfileView);
 const SeasonView = lazy(loadSeasonView);
@@ -300,6 +305,7 @@ export default function App() {
   const [initialPokemonDexId, setInitialPokemonDexId] = useState<number | null>(
     initialRoute.pokemonDexId ?? null
   );
+  const [pokemonBattleOpen, setPokemonBattleOpen] = useState(false);
   const [profileSubTab, setProfileSubTab] = useState<ProfileSubTab>(
     initialRoute.profileSubTab ?? 'overview'
   );
@@ -2199,7 +2205,27 @@ export default function App() {
             onBack={handleBack}
           />
         )}
-        {tab === 'pokemon' && (
+        {tab === 'pokemon' && pokemonBattleOpen && (
+          <PokemonBattleScreen
+            baseUrl={state.settings.botApiUrl}
+            onExit={() => setPokemonBattleOpen(false)}
+            onToast={showToast}
+            onNotify={(title, body) =>
+              setNotifications((prev) =>
+                pushAppNotification(prev, {
+                  id: `pokemon-${Date.now()}`,
+                  kind: 'system',
+                  title,
+                  body,
+                  createdAtMs: Date.now(),
+                  read: false,
+                  route: { tab: 'pokemon' },
+                })
+              )
+            }
+          />
+        )}
+        {tab === 'pokemon' && !pokemonBattleOpen && (
           <PokemonView
             state={state}
             regions={pokemonRegions}
@@ -2210,6 +2236,7 @@ export default function App() {
               updateInScreenRoute({ tab: 'pokemon', pokemonDexId: dexId });
             }}
             onRequireLogin={() => handleNavigate('login')}
+            onStartBattle={() => setPokemonBattleOpen(true)}
             onBack={handleBack}
           />
         )}

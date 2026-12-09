@@ -19,6 +19,7 @@ interface PokemonViewProps {
   initialDexId?: number | null;
   onSelectDexChange?: (dexId: number | null) => void;
   onRequireLogin: () => void;
+  onStartBattle?: () => void;
   onBack: () => void;
 }
 
@@ -39,6 +40,7 @@ export function PokemonView({
   initialDexId = null,
   onSelectDexChange,
   onRequireLogin,
+  onStartBattle,
   onBack,
 }: PokemonViewProps) {
   const [subTab, setSubTab] = useState<'dex' | 'league'>('dex');
@@ -197,8 +199,18 @@ export function PokemonView({
             </p>
           </FadeUp>
 
-          <FadeUp immediate index={1}>
+          <FadeUp immediate index={1} className="space-y-3">
             <Tabs variant="segmented" label="Pokemon sections" items={[{ id: 'dex', label: 'Pokedex & Starters' }, { id: 'league', label: `Sinnoh League (${LEAGUE_MASTERS.length})` }]} value={subTab} onChange={setSubTab} />
+            {onStartBattle && (
+              <button
+                type="button"
+                onClick={onStartBattle}
+                className="btn-gold w-full sm:w-auto px-5 py-2.5 text-xs font-extrabold cursor-pointer inline-flex items-center justify-center gap-2"
+              >
+                <GoldIcon name="target" className="w-4 h-4" />
+                Enter Battle
+              </button>
+            )}
           </FadeUp>
         </div>
       </section>
