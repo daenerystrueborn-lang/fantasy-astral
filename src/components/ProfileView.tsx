@@ -843,7 +843,7 @@ export function ProfileView({
                         className="w-10 h-10"
                       />
                       {stack.qty > 1 && (
-                        <span className="absolute -bottom-1 -right-1 px-2 py-0.2 rounded-full bg-[var(--gold2)] text-[#000000] text-[length:var(--fs-2xs)] font-extrabold tabular-nums">
+                        <span className="absolute -bottom-1 -right-1 px-2 py-0.2 rounded-full bg-[var(--gold2)] text-[#0b0a07] text-[length:var(--fs-2xs)] font-extrabold tabular-nums">
                           {stack.qty}
                         </span>
                       )}
@@ -876,7 +876,7 @@ export function ProfileView({
           <dialog
             ref={adventureBoxDialogRef}
             aria-label="Adventure Box Inventory & Storage"
-            className="gold-dialog max-w-5xl w-[min(96vw,1040px)] bg-[#08080c]/95 backdrop-blur-xl border border-white/[0.1]"
+            className="gold-dialog max-w-5xl w-[min(96vw,1040px)] bg-[var(--panel)]/95 backdrop-blur-xl border border-white/[0.1]"
             onClick={(e) => {
               if (e.target === adventureBoxDialogRef.current) setAdventureBoxOpen(false);
             }}

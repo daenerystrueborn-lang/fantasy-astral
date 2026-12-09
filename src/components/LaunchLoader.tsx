@@ -24,10 +24,10 @@ export function LaunchLoader({
     >
       {/* Subtle engraved golden aura behind the blinking cat */}
       <div
-        className="pointer-events-none absolute w-72 h-72 rounded-full"
+        className="pointer-events-none absolute w-80 h-80 rounded-full"
         style={{
           background:
-            'none',
+            'radial-gradient(circle, color-mix(in srgb, var(--gold2) 20%, transparent) 0%, transparent 62%)',
         }}
         aria-hidden="true"
       />
@@ -133,14 +133,16 @@ export function LaunchLoader({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={safeProgress}
-            className="w-full h-1.5 rounded-full bg-white/[0.08] border border-[var(--gold2)]/25 overflow-hidden"
+            className="w-full h-1.5 rounded-full bg-white/[0.06] border border-[color-mix(in_srgb,var(--gold2)_32%,transparent)] overflow-hidden shadow-[inset_0_1px_2px_rgba(0,0,0,0.8)]"
           >
             <div
               className="h-full rounded-full transition-[width] duration-200 ease-out"
               style={{
                 width: `${safeProgress}%`,
                 background:
-                  'var(--gold2)',
+                  'linear-gradient(90deg, var(--gold3), var(--gold2) 55%, var(--gold1))',
+                boxShadow:
+                  '0 0 12px color-mix(in srgb, var(--gold2) 55%, transparent)',
               }}
             />
           </div>

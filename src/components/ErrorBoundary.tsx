@@ -26,7 +26,7 @@ export class ErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return (
         <div className="min-h-screen bg-[#000000] text-white flex items-center justify-center p-6">
-          <div className="max-w-md w-full rounded-2xl border border-[var(--gold2)]/30 bg-[#0a0a0a] p-6 space-y-3 text-center">
+          <div className="max-w-md w-full rounded-2xl border border-[var(--gold2)]/30 bg-[var(--panel2)] p-6 space-y-3 text-center">
             <h1 className="text-lg font-extrabold text-[var(--gold2)]">This screen hit a problem</h1>
             <p className="text-xs text-white/70 break-words">{this.state.message}</p>
             <p className="text-xs text-white/50">Reload the app to continue. Your progress is saved.</p>

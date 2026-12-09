@@ -307,7 +307,7 @@ export function LeaderboardView({
                     className="rounded-2xl bg-[var(--card)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] px-4 py-3 flex items-center gap-3 text-left cursor-pointer transition-colors"
                   >
                     <span
-                      className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#000000] shrink-0"
+                      className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#0b0a07] shrink-0"
                       style={{
                         background: `${m.accent}`,
                         border: '1.5px solid rgba(221, 174, 60, 0.5)',
@@ -348,7 +348,7 @@ export function LeaderboardView({
                   className="rounded-2xl bg-[var(--card)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] px-4 py-3 flex items-center gap-3 text-left cursor-pointer transition-colors"
                 >
                   <span
-                    className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#000000] shrink-0"
+                    className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#0b0a07] shrink-0"
                     style={{
                       background:
                         'var(--gold2)',
@@ -398,7 +398,7 @@ export function LeaderboardView({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {topThree.map((entry, idx) => {
               const rank = entry.position || idx + 1;
-              const ringColor = rank === 1 ? '#8b7cf6' : rank === 2 ? '#8A93A3' : '#B86A35';
+              const ringColor = rank === 1 ? '#c9a24d' : rank === 2 ? '#a8a49a' : '#9a7236';
               const clickable = !entry.uid.startsWith('row_');
               const roleInput = {
                 role: entry.role,
@@ -443,7 +443,7 @@ export function LeaderboardView({
                     style={{
                       background:
                         rank === 1
-                          ? '#8b7cf6'
+                          ? '#c9a24d'
                           : rank === 2
                             ? '#c9ced8'
                             : '#c27a45',
@@ -453,7 +453,7 @@ export function LeaderboardView({
                   </span>
 
                   <span
-                    className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#000000] shrink-0"
+                    className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#0b0a07] shrink-0"
                     style={{
                       background: `${entry.accent}`,
                       border: `2px solid ${ringColor}`,
@@ -539,7 +539,7 @@ export function LeaderboardView({
                       #{rank}
                     </span>
                     <span
-                      className="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-xs text-[#000000] shrink-0"
+                      className="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-xs text-[#0b0a07] shrink-0"
                       style={{
                         background: `${u.accent}`,
                       }}

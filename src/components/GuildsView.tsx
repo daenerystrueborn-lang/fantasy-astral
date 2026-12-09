@@ -480,7 +480,7 @@ export function GuildsView({
                     className="w-20 h-20 sm:w-24 sm:h-24 rounded-full p-[2px] shrink-0 shadow-[0_10px_26px_rgba(0,0,0,0.65)]"
                     style={{ background: 'var(--gold-grad)' }}
                   >
-                    <div className="w-full h-full rounded-full overflow-hidden bg-[#0a0a0a] text-[var(--gold1)] flex items-center justify-center">
+                    <div className="w-full h-full rounded-full overflow-hidden bg-[var(--panel2)] text-[var(--gold1)] flex items-center justify-center">
                       <GuildAvatarImg
                         pfpUrl={pfpSrc}
                         bannerUrl={bannerSrc}
@@ -661,7 +661,7 @@ export function GuildsView({
                         className="rounded-2xl bg-[var(--card)] border border-[var(--border-soft)] px-4 py-4 flex items-center gap-4"
                       >
                         <div
-                          className="w-11 h-11 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#000000] shrink-0 border border-[var(--gold2)]/40"
+                          className="w-11 h-11 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#0b0a07] shrink-0 border border-[var(--gold2)]/40"
                           style={{
                             background:
                               'var(--gold2)',
@@ -1519,7 +1519,7 @@ export function GuildsView({
                           className="w-16 h-16 sm:w-20 sm:h-20 rounded-full p-[2px] shrink-0"
                           style={{ background: 'var(--gold-grad)' }}
                         >
-                          <div className="w-full h-full rounded-full overflow-hidden bg-[#0a0a0a] text-[var(--gold1)] flex items-center justify-center">
+                          <div className="w-full h-full rounded-full overflow-hidden bg-[var(--panel2)] text-[var(--gold1)] flex items-center justify-center">
                             <GuildAvatarImg
                               pfpUrl={g.images.pfp}
                               bannerUrl={bannerSrc}

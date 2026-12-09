@@ -197,7 +197,7 @@ export function PlayerProfileView({
                 style={{ background: 'var(--gold-grad)' }}
               >
                 <div
-                  className="w-full h-full rounded-full flex items-center justify-center font-extrabold text-2xl text-[#000000] overflow-hidden"
+                  className="w-full h-full rounded-full flex items-center justify-center font-extrabold text-2xl text-[#0b0a07] overflow-hidden"
                   style={{
                     background:
                       'var(--gold2)',
@@ -331,7 +331,7 @@ export function PlayerProfileView({
                           type="button"
                           disabled={Boolean(matchedBlock || dmsDisabled)}
                           onClick={() => onMessagePlayer(profile.uid, profile.name)}
-                          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0b0b10]/90 hover:bg-[#14141d] disabled:opacity-45 disabled:cursor-not-allowed backdrop-blur-md border border-[var(--gold2)]/45 hover:border-[var(--gold1)]/70 text-xs font-extrabold text-[var(--gold1)] shadow-[0_6px_20px_rgba(0,0,0,0.45)] transition-all cursor-pointer"
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--panel)]/90 hover:bg-[var(--panel2)] disabled:opacity-45 disabled:cursor-not-allowed backdrop-blur-md border border-[var(--gold2)]/45 hover:border-[var(--gold1)]/70 text-xs font-extrabold text-[var(--gold1)] shadow-[0_6px_20px_rgba(0,0,0,0.45)] transition-all cursor-pointer"
                         >
                           <GoldIcon name="chat" className="w-3.5 h-3.5" />
                           {dmsDisabled ? 'DMs Closed' : matchedBlock ? 'Blocked' : 'Direct Message'}

@@ -413,7 +413,7 @@ export function PremiumView({
                 {activePreviewTheme.label} Theme
               </span>
               <span
-                className="px-3 py-1 rounded-full text-[length:var(--fs-2xs)] font-extrabold text-[#000000]"
+                className="px-3 py-1 rounded-full text-[length:var(--fs-2xs)] font-extrabold text-[#0b0a07]"
                 style={{ background: activePreviewTheme.accent }}
               >
                 App-Wide Accent
@@ -436,7 +436,7 @@ export function PremiumView({
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span
-                    className="px-4 py-2 rounded-full text-xs font-extrabold text-[#000000]"
+                    className="px-4 py-2 rounded-full text-xs font-extrabold text-[#0b0a07]"
                     style={{ background: activePreviewTheme.accent }}
                   >
                     Primary Action

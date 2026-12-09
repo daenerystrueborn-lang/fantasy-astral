@@ -388,7 +388,7 @@ export function ShopView({
               <ShopItemArtwork item={selectedItem} bare eager className="w-28 h-28" />
             </div>
 
-            <p className="text-sm text-[#D6CEC0] leading-relaxed">{selectedItem.desc}</p>
+            <p className="text-sm text-[var(--muted)] leading-relaxed">{selectedItem.desc}</p>
 
             {selectedItem.statBonuses &&
               Object.values(selectedItem.statBonuses).some((v) => Number(v) !== 0) && (

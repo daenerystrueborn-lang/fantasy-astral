@@ -314,11 +314,11 @@ export function MonsterArt({
       </defs>
       <ellipse cx="50" cy="60" rx="31" ry="28" fill={`url(#${gradId})`} />
       <ellipse cx="50" cy="68" rx="18" ry="13" fill="#fff" opacity="0.22" />
-      <circle cx="40" cy="54" r="5" fill="var(--gold-text)" />
-      <circle cx="60" cy="54" r="5" fill="var(--gold-text)" />
+      <circle cx="40" cy="54" r="5" fill="#fff" />
+      <circle cx="60" cy="54" r="5" fill="#fff" />
       <circle cx="41.5" cy="52.5" r="1.6" fill="#fff" />
       <circle cx="61.5" cy="52.5" r="1.6" fill="#fff" />
-      <path d="M44 66q6 5 12 0" fill="none" stroke="var(--gold-text)" strokeWidth="2.5" strokeLinecap="round" />
+      <path d="M44 66q6 5 12 0" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
     </svg>
   );
 }
@@ -383,7 +383,7 @@ export function GoldSwirlCrest({
   const uid = React.useId().replace(/:/g, '');
   const strokeA =
     variant === 'violet'
-      ? '#B084FF'
+      ? '#D8B465'
       : variant === 'ember'
         ? '#FF8A3D'
         : variant === 'silver'
@@ -391,7 +391,7 @@ export function GoldSwirlCrest({
           : 'var(--gold1)';
   const strokeB =
     variant === 'violet'
-      ? '#5B2BD6'
+      ? '#8A6A24'
       : variant === 'ember'
         ? '#C1121F'
         : variant === 'silver'

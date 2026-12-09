@@ -308,7 +308,7 @@ export function LoginView({
             {errorMsg && (
               <div
                 role="alert"
-                className="rounded-2xl bg-[#2a1212] border border-[var(--bad)]/40 px-4 py-3 text-xs font-semibold text-[#f5b4ae]"
+                className="rounded-2xl bg-[#1a0d0c] border border-[var(--bad)]/40 px-4 py-3 text-xs font-semibold text-[#f2a8a2]"
               >
                 {errorMsg}
               </div>
@@ -361,7 +361,7 @@ export function LoginView({
                 </div>
 
                 <div className="rounded-2xl bg-[var(--card)] border border-[var(--border-soft)] p-4 flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-full overflow-hidden shrink-0 bg-[#171512] flex items-center justify-center font-extrabold text-lg text-[var(--gold-ink)]">
+                  <div className="w-14 h-14 rounded-full overflow-hidden shrink-0 bg-[#0c0c0c] flex items-center justify-center font-extrabold text-lg text-[var(--gold-ink)]">
                     {foundAccount.avatarUrl ? (
                       <img
                         src={foundAccount.avatarUrl}

@@ -23,41 +23,43 @@
   --radius-3xl: 0.75rem;
 }
 
-/* ===== Design tokens — pure black, hairlines, one flat accent ===== */
+/* ===== Design tokens — Atsu black (exact) + dark-gold accent ===== */
 :root {
-  /* surfaces */
+  /* surfaces — Atsu heavy/AMOLED ramp:
+     background #000000 · surfaceVariant #0c0c0c · surfaceDim #131313 · surfaceContainer #1b1b1b */
   --bg: #000000;
-  --bg-elev: #0a0a0a;
-  --panel: #0a0a0a;
-  --panel2: #111111;
-  --card: #050505;
-  --card-hover: #0f0f0f;
+  --bg-elev: #0c0c0c;
+  --panel: #0c0c0c;
+  --panel2: #131313;
+  --card: #0c0c0c;
+  --card-hover: #131313;
   --surface: rgba(255, 255, 255, 0.045);
-  --surface-2: #141414;
-  --surface-3: #1c1c1c;
+  --surface-2: #131313;
+  --surface-3: #1b1b1b;
 
-  /* hairlines */
-  --border: rgba(255, 255, 255, 0.055);
+  /* hairlines — neutral, hair-thin (Atsu) */
+  --border: rgba(255, 255, 255, 0.06);
   --border-soft: rgba(255, 255, 255, 0.09);
   --border-strong: rgba(255, 255, 255, 0.15);
   --line: rgba(255, 255, 255, 0.12);
 
-  /* text */
-  --ink: #f4f4f6;
-  --muted: #9b9ba6;
-  --faint: #66666f;
+  /* text — warm neutrals so the gold never clashes */
+  --ink: #f3f1ec;
+  --muted: #9d9a92;
+  --faint: #6a675f;
 
-  /* accent (kept under the old --gold* names so every component picks it up) */
-  --gold1: #9d90fa;
-  --gold2: #8b7cf6;
-  --gold3: #6f63d8;
-  --gold-edge: #9d90fa;
-  --gold-ink: #8b7cf6;
-  --gold-text: #ffffff;
-  --gold-grad: linear-gradient(var(--gold2), var(--gold2)); /* flat, no gradient */
+  /* accent — dark gold (kept under the old --gold* names so every component picks it up) */
+  --gold1: #e0c274; /* hover / bright */
+  --gold2: #c9a24d; /* core dark gold */
+  --gold3: #8a6a24; /* deep edge */
+  --gold-edge: #d4b062;
+  --gold-ink: #d8b465; /* gold text on black */
+  --gold-text: #0b0a07; /* ink that sits on gold fills (Atsu onPrimary-dark) */
+  --gold-grad: linear-gradient(180deg, #d9b768 0%, #c9a24d 52%, #b58e38 100%);
   --accent: var(--gold2);
   --accent-hover: var(--gold1);
   --accent-soft: color-mix(in srgb, var(--gold2) 12%, transparent);
+  --gold-glow: color-mix(in srgb, var(--gold2) 26%, transparent);
 
   /* status */
   --ok: #4cc38a;
@@ -91,7 +93,17 @@
   color-scheme: dark;
 }
 
-/* Profile themes only change the accent — the ground stays pure black. */
+/* Profile themes only change the accent — the ground stays Atsu black. */
+:root[data-profile-theme="gold"] {
+  --gold1: #e0c274;
+  --gold2: #c9a24d;
+  --gold3: #8a6a24;
+  --gold-edge: #d4b062;
+  --gold-ink: #d8b465;
+  --gold-text: #0b0a07;
+  --gold-grad: linear-gradient(180deg, #d9b768 0%, #c9a24d 52%, #b58e38 100%);
+}
+
 :root[data-profile-theme="rose"] {
   --gold1: #ffd0e4;
   --gold2: #ff6fa5;
@@ -99,6 +111,7 @@
   --gold-edge: #ffb3d2;
   --gold-ink: #ff8fb8;
   --gold-text: #1c0711;
+  --gold-grad: linear-gradient(180deg, #ffd0e4 0%, #ff6fa5 52%, #d94280 100%);
 }
 
 :root[data-profile-theme="violet"] {
@@ -108,6 +121,7 @@
   --gold-edge: #d7bcff;
   --gold-ink: #c6a4ff;
   --gold-text: #120824;
+  --gold-grad: linear-gradient(180deg, #e6d4ff 0%, #b084ff 52%, #8a52f0 100%);
 }
 
 :root[data-profile-theme="ocean"] {
@@ -117,6 +131,7 @@
   --gold-edge: #9ee4f8;
   --gold-ink: #72cee8;
   --gold-text: #061822;
+  --gold-grad: linear-gradient(180deg, #d2f4ff 0%, #5bb6d2 52%, #3b96b4 100%);
 }
 
 :root[data-profile-theme="sepia"] {
@@ -126,6 +141,7 @@
   --gold-edge: #f0d7ba;
   --gold-ink: #ead0b3;
   --gold-text: #1e140e;
+  --gold-grad: linear-gradient(180deg, #fff0dc 0%, #e2be98 52%, #c29c76 100%);
 }
 
 :root[data-profile-theme="crimson"] {
@@ -135,6 +151,7 @@
   --gold-edge: #ff8c99;
   --gold-ink: #ff6b7d;
   --gold-text: #1c0508;
+  --gold-grad: linear-gradient(180deg, #ffc4cb 0%, #ef3349 52%, #c41f34 100%);
 }
 
 :root[data-profile-theme="emerald"] {
@@ -144,6 +161,7 @@
   --gold-edge: #7cf3be;
   --gold-ink: #4be8a2;
   --gold-text: #041c11;
+  --gold-grad: linear-gradient(180deg, #c2ffe4 0%, #27d98a 52%, #14b371 100%);
 }
 
 :root[data-profile-theme="amber"] {
@@ -153,6 +171,7 @@
   --gold-edge: #ffb878;
   --gold-ink: #ffa04f;
   --gold-text: #1f0c02;
+  --gold-grad: linear-gradient(180deg, #ffe0ba 0%, #ff8a2a 52%, #dd6c12 100%);
 }
 
 
@@ -185,12 +204,40 @@ body {
 }
 
 ::selection {
-  background: var(--gold2);
-  color: #fff;
+  background: color-mix(in srgb, var(--gold2) 82%, #000);
+  color: #0b0a07;
 }
 
+/* Atsu scrollbars: near-invisible tracks, gold thumb on hover */
+html {
+  scrollbar-color: #262626 #000;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #232323;
+  border: 3px solid #000;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--gold2) 55%, #232323);
+}
+
+/* Atsu canvas: pure black with a faint warm vignette so the screen never reads flat-gray */
 .app-ambient-canvas {
-  background: none;
+  background:
+    radial-gradient(120% 60% at 50% -12%, rgba(201, 162, 77, 0.055), transparent 58%),
+    #000000;
+  background-attachment: scroll;
 }
 
 .font-display {
@@ -211,29 +258,29 @@ body {
 }
 
 .gold-fill {
-  background: var(--gold2);
+  background: var(--gold-grad);
   color: var(--gold-text);
 }
 
 .gold-card {
-  background: transparent;
+  background: var(--card);
   border: 1px solid var(--border-soft);
   border-radius: 10px;
 }
 
 .gold-card-edge {
-  border: 1px solid color-mix(in srgb, var(--gold2) 42%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold2) 38%, transparent);
   border-radius: 10px;
-  background: transparent;
+  background: var(--card);
 }
 
-/* Primary button — Atsumaru .btn-primary: flat accent, 7px radius */
+/* Primary button — Atsumaru .btn-primary: flat dark-gold fill, 7px radius */
 .btn-gold {
   background: var(--gold2);
   color: var(--gold-text);
-  font-weight: 550;
+  font-weight: 600;
   border-radius: 7px;
-  border: 1px solid transparent;
+  border: 1px solid color-mix(in srgb, var(--gold1) 55%, #000);
   box-shadow: none;
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
@@ -243,7 +290,7 @@ body {
 }
 
 .btn-gold:active:not(:disabled) {
-  background: var(--gold1);
+  background: var(--gold3);
 }
 
 .btn-gold:disabled {
@@ -277,7 +324,8 @@ body {
 
 .btn-outline-gold:hover:not(:disabled) {
   background: var(--surface);
-  border-color: var(--border-strong);
+  border-color: color-mix(in srgb, var(--gold2) 42%, transparent);
+  color: var(--gold-ink);
 }
 
 /* Tactile switch */
@@ -312,7 +360,7 @@ body {
 
 .tg-switch[aria-checked="true"]::after {
   transform: translateX(16px);
-  background: #fff;
+  background: #0b0a07;
 }
 
 /* Progress ring */
@@ -351,19 +399,21 @@ select:focus-visible {
 
 /* Dialog backdrop */
 dialog.gold-dialog {
-  border: 1px solid var(--line);
-  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--gold2) 16%, var(--line));
+  border-radius: 18px;
   background: var(--panel);
   color: var(--ink);
   padding: 24px;
   width: min(440px, 92vw);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.82);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.03) inset,
+    0 30px 90px rgba(0, 0, 0, 0.9);
   margin: auto;
 }
 
 dialog.gold-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(6px);
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(10px);
 }
 
 @media (max-width: 639px) {
@@ -434,8 +484,8 @@ input.gold-range::-webkit-slider-thumb {
 }
 
 @keyframes gold-pulse {
-  0%, 60%, 100% { filter: drop-shadow(0 0 2px var(--g, #8b7cf6)); }
-  30% { filter: drop-shadow(0 0 9px var(--g, #8b7cf6)); }
+  0%, 60%, 100% { filter: drop-shadow(0 0 2px var(--g, #c9a24d)); }
+  30% { filter: drop-shadow(0 0 9px var(--g, #c9a24d)); }
 }
 
 .gold-nt {
@@ -488,8 +538,8 @@ input.gold-range::-webkit-slider-thumb {
   padding: 12px 16px 12px 12px;
   border-radius: 14px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--g, #8b7cf6) 35%, #2a2620);
-  background: linear-gradient(90deg, #000000 35%, color-mix(in srgb, var(--g, #8b7cf6) 20%, #000000) 100%);
+  border: 1px solid color-mix(in srgb, var(--g, #c9a24d) 35%, #1b1b1b);
+  background: linear-gradient(90deg, #000000 35%, color-mix(in srgb, var(--g, #c9a24d) 20%, #000000) 100%);
   transition: border-color 0.16s ease, transform 0.14s ease;
 }
 
@@ -501,7 +551,7 @@ input.gold-range::-webkit-slider-thumb {
   width: 150px;
   height: 150px;
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--g, #8b7cf6) 38%, transparent), transparent 65%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--g, #c9a24d) 38%, transparent), transparent 65%);
   pointer-events: none;
 }
 
@@ -513,15 +563,15 @@ input.gold-range::-webkit-slider-thumb {
   width: 44px;
   height: 44px;
   transform: translateY(-50%) rotate(45deg);
-  border: 2px solid color-mix(in srgb, var(--g, #8b7cf6) 45%, transparent);
+  border: 2px solid color-mix(in srgb, var(--g, #c9a24d) 45%, transparent);
   border-radius: 10px;
-  box-shadow: 0 0 0 7px transparent, 0 0 0 9px color-mix(in srgb, var(--g, #8b7cf6) 22%, transparent);
+  box-shadow: 0 0 0 7px transparent, 0 0 0 9px color-mix(in srgb, var(--g, #c9a24d) 22%, transparent);
   opacity: 0.5;
   pointer-events: none;
 }
 
 .gold-plate:hover {
-  border-color: var(--g, #8b7cf6);
+  border-color: var(--g, #c9a24d);
 }
 
 /* ────────────────────── GOLD UI PACK: TAGS & ROLE BADGES ──────────────────── */
@@ -532,9 +582,9 @@ input.gold-range::-webkit-slider-thumb {
   padding: 6px 13px 6px 10px;
   border-radius: 10px;
   font: 700 13px/1.15 "Plus Jakarta Sans", sans-serif;
-  background: #0f0e0c;
-  border: 1px solid #221f1a;
-  color: #f4f4f6;
+  background: #0c0c0c;
+  border: 1px solid #24211a;
+  color: var(--ink);
 }
 
 .gold-tc.sm {
@@ -547,7 +597,7 @@ input.gold-range::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--c, #e5b94a);
+  background: var(--c, #c9a24d);
   flex: none;
 }
 
@@ -578,22 +628,22 @@ input.gold-range::-webkit-slider-thumb {
 
 .gold-tc.outline {
   background: transparent;
-  border: 1.5px solid var(--c, #e5b94a);
-  color: var(--c, #e5b94a);
+  border: 1.5px solid var(--c, #c9a24d);
+  color: var(--c, #c9a24d);
   border-radius: 999px;
 }
 
 .gold-tc.glow {
   background: #000000;
-  border-color: color-mix(in srgb, var(--c, #b084ff) 50%, transparent);
-  color: var(--c, #b084ff);
-  text-shadow: 0 0 10px var(--c, #b084ff);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--c, #b084ff) 30%, transparent);
+  border-color: color-mix(in srgb, var(--c, #d8b465) 50%, transparent);
+  color: var(--c, #d8b465);
+  text-shadow: 0 0 10px var(--c, #d8b465);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--c, #d8b465) 30%, transparent);
   border-radius: 999px;
 }
 
 .gold-tc.grad {
-  background: #0f0e0c;
+  background: #0c0c0c;
   border-color: color-mix(in srgb, var(--a, #00c6ff) 45%, transparent);
   border-radius: 999px;
 }
@@ -792,21 +842,21 @@ input.gold-range::-webkit-slider-thumb {
 /* ────────────────────── GOLD UI PACK: PROFILE CARD & ENGRAVED CANVAS ────── */
 .gold-pf {
   --pf-bg: #000000;
-  --bn1: #4a3510;
+  --bn1: #3d2f12;
   --bn2: #000000;
-  --box: #151310;
-  --txt: #f4f4f6;
-  --pf-muted: #9a9283;
-  --pf-accent: #e5b94a;
-  --n1: #f7de86;
-  --n2: #b3821c;
-  --g: #e5b94a;
+  --box: #0c0c0c;
+  --txt: #f3f1ec;
+  --pf-muted: #9d9a92;
+  --pf-accent: #c9a24d;
+  --n1: #e6cd8b;
+  --n2: #b8903c;
+  --g: #c9a24d;
   border-radius: 22px;
   overflow: hidden;
   background: var(--pf-bg);
   color: var(--txt);
   border: 1px solid color-mix(in srgb, var(--pf-accent) 32%, #000);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.62);
 }
 
 .gold-pf.gold-pf-engraved {
@@ -831,16 +881,16 @@ input.gold-range::-webkit-slider-thumb {
 }
 
 .gold-pf[data-th="violet"] {
-  --pf-bg: #120d1f;
-  --bn1: #5b2bd6;
-  --bn2: #120d1f;
-  --box: #1b1530;
-  --txt: #efe9ff;
-  --pf-muted: #a79dc9;
-  --pf-accent: #b084ff;
-  --n1: #e6d4ff;
-  --n2: #9b5cff;
-  --g: #b084ff;
+  --pf-bg: #0a0a0a;
+  --bn1: #8a6a24;
+  --bn2: #0a0a0a;
+  --box: #131313;
+  --txt: #f6f0e2;
+  --pf-muted: #b3a98f;
+  --pf-accent: #d8b465;
+  --n1: #f0e2bb;
+  --n2: #c9a24d;
+  --g: #d8b465;
 }
 
 .gold-pf[data-th="ocean"] {
@@ -1330,7 +1380,7 @@ html[data-keyboard-open="true"] .chat-composer-bar {
   .gold-nt {
     animation: none !important;
     filter: none !important;
-    text-shadow: 0 0 8px color-mix(in srgb, var(--g, #8b7cf6) 45%, transparent);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--g, #c9a24d) 45%, transparent);
   }
 
   .gold-nt-glint::after {
@@ -1430,3 +1480,76 @@ html[data-keyboard-open="true"] .chat-composer-bar {
 .section-title { font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
 .row-split { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .row-split-end { display: flex; align-items: center; gap: var(--sp-2); flex-shrink: 0; }
+
+/* ===== Atsu surface language: deep-black panels, hairline gold, engraved edge =====
+   Atsu layers: background #000000 → surfaceVariant #0c0c0c → surfaceDim #131313 → surfaceContainer #1b1b1b. */
+.atsu-panel {
+  background: var(--card);
+  border: 1px solid var(--border-soft);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+.atsu-panel-raised {
+  background: var(--panel2);
+  border: 1px solid var(--border-soft);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.045),
+    0 14px 36px rgba(0, 0, 0, 0.55);
+}
+
+/* Engraved gold hairline: a 1px gradient border drawn with a mask, no layout shift */
+.atsu-hairline {
+  position: relative;
+}
+
+.atsu-hairline::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--gold2) 55%, transparent) 0%,
+    color-mix(in srgb, var(--gold2) 14%, transparent) 38%,
+    transparent 62%,
+    color-mix(in srgb, var(--gold3) 30%, transparent) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Warm top glow used behind hero/feature blocks */
+.atsu-glow {
+  position: relative;
+  isolation: isolate;
+}
+
+.atsu-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background:
+    radial-gradient(120% 90% at 50% -20%, color-mix(in srgb, var(--gold2) 16%, transparent), transparent 62%);
+  pointer-events: none;
+}
+
+/* Gold underline for active nav / tab rows (Atsu's 2px indicator) */
+.atsu-indicator {
+  background: var(--gold2);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--gold2) 45%, transparent);
+}
+
+/* Muted section caption (uppercase, wide tracking) */
+.atsu-eyebrow {
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold-ink);
+}
