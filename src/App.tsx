@@ -46,6 +46,10 @@ const loadPokemonBattleScreen = () =>
   import('./components/pokemon/PokemonBattleScreen').then((m) => ({
     default: m.PokemonBattleScreen,
   }));
+const loadPokemonGameShell = () =>
+  import('./components/pokemon/PokemonGameShell').then((m) => ({
+    default: m.PokemonGameShell,
+  }));
 const loadPremiumView = () => import('./components/PremiumView').then((m) => ({ default: m.PremiumView }));
 const loadProfileView = () => import('./components/ProfileView').then((m) => ({ default: m.ProfileView }));
 const loadSeasonView = () => import('./components/SeasonView').then((m) => ({ default: m.SeasonView }));
@@ -61,6 +65,7 @@ const LoginView = lazy(loadLoginView);
 const PlayerProfileView = lazy(loadPlayerProfileView);
 const PokemonView = lazy(loadPokemonView);
 const PokemonBattleScreen = lazy(loadPokemonBattleScreen);
+const PokemonGameShell = lazy(loadPokemonGameShell);
 const PremiumView = lazy(loadPremiumView);
 const ProfileView = lazy(loadProfileView);
 const SeasonView = lazy(loadSeasonView);
@@ -306,6 +311,8 @@ export default function App() {
     initialRoute.pokemonDexId ?? null
   );
   const [pokemonBattleOpen, setPokemonBattleOpen] = useState(false);
+  const [pokemonGameOpen, setPokemonGameOpen] = useState(false);
+  const [gameAutosaveSignal, setGameAutosaveSignal] = useState(0);
   const [profileSubTab, setProfileSubTab] = useState<ProfileSubTab>(
     initialRoute.profileSubTab ?? 'overview'
   );
@@ -372,6 +379,15 @@ export default function App() {
     }
   });
   const unreadChatCount = totalUnreadChatCount(unreadChatByThread);
+  // Distinct species caught, used by the game shell's save card.
+  const countCaughtDex = (() => {
+    const seen = new Set<number>();
+    for (const stack of state.inventory) {
+      const id = Number((stack as { dexId?: number }).dexId);
+      if (Number.isFinite(id) && id > 0) seen.add(id);
+    }
+    return seen.size;
+  })();
   const [rawBotInventory, setRawBotInventory] = useState<InventoryStack[]>([]);
   const [adventureChestItems, setAdventureChestItems] = useState<InventoryStack[]>([]);
   const stateRef = useRef(state);
@@ -2205,10 +2221,28 @@ export default function App() {
             onBack={handleBack}
           />
         )}
-        {tab === 'pokemon' && pokemonBattleOpen && (
+        {tab === 'pokemon' && pokemonGameOpen && (
+          <PokemonGameShell
+            trainerName={state.settings.name || 'Trainer'}
+            level={state.level}
+            dexCaught={countCaughtDex}
+            dexSeen={pokemonRegions.length > 0 ? countCaughtDex : 0}
+            autosaveSignal={gameAutosaveSignal}
+            onToast={showToast}
+            onExit={() => setPokemonGameOpen(false)}
+            onOpenTab={(nextTab) => {
+              setPokemonGameOpen(false);
+              handleNavigate(nextTab);
+            }}
+          />
+        )}
+        {tab === 'pokemon' && !pokemonGameOpen && pokemonBattleOpen && (
           <PokemonBattleScreen
             baseUrl={state.settings.botApiUrl}
-            onExit={() => setPokemonBattleOpen(false)}
+            onExit={() => {
+              setPokemonBattleOpen(false);
+              setGameAutosaveSignal((n) => n + 1);
+            }}
             onToast={showToast}
             onNotify={(title, body) =>
               setNotifications((prev) =>
@@ -2225,7 +2259,7 @@ export default function App() {
             }
           />
         )}
-        {tab === 'pokemon' && !pokemonBattleOpen && (
+        {tab === 'pokemon' && !pokemonGameOpen && !pokemonBattleOpen && (
           <PokemonView
             state={state}
             regions={pokemonRegions}
@@ -2237,6 +2271,7 @@ export default function App() {
             }}
             onRequireLogin={() => handleNavigate('login')}
             onStartBattle={() => setPokemonBattleOpen(true)}
+            onOpenGame={() => setPokemonGameOpen(true)}
             onBack={handleBack}
           />
         )}

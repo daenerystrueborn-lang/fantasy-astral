@@ -20,6 +20,7 @@ interface PokemonViewProps {
   onSelectDexChange?: (dexId: number | null) => void;
   onRequireLogin: () => void;
   onStartBattle?: () => void;
+  onOpenGame?: () => void;
   onBack: () => void;
 }
 
@@ -41,6 +42,7 @@ export function PokemonView({
   onSelectDexChange,
   onRequireLogin,
   onStartBattle,
+  onOpenGame,
   onBack,
 }: PokemonViewProps) {
   const [subTab, setSubTab] = useState<'dex' | 'league'>('dex');
@@ -199,18 +201,30 @@ export function PokemonView({
             </p>
           </FadeUp>
 
-          <FadeUp immediate index={1} className="space-y-3">
+          <FadeUp immediate index={1} className="space-y-2 w-full sm:w-auto">
             <Tabs variant="segmented" label="Pokemon sections" items={[{ id: 'dex', label: 'Pokedex & Starters' }, { id: 'league', label: `Sinnoh League (${LEAGUE_MASTERS.length})` }]} value={subTab} onChange={setSubTab} />
-            {onStartBattle && (
-              <button
-                type="button"
-                onClick={onStartBattle}
-                className="btn-gold w-full sm:w-auto px-5 py-2.5 text-xs font-extrabold cursor-pointer inline-flex items-center justify-center gap-2"
-              >
-                <GoldIcon name="target" className="w-4 h-4" />
-                Enter Battle
-              </button>
-            )}
+            <div className="flex flex-col sm:flex-row gap-2 w-full">
+              {onOpenGame && (
+                <button
+                  type="button"
+                  onClick={onOpenGame}
+                  className="btn-outline-gold w-full sm:w-auto px-5 py-2.5 text-xs font-extrabold cursor-pointer inline-flex items-center justify-center gap-2"
+                >
+                  <GoldIcon name="ball" className="w-4 h-4" />
+                  Title &amp; Menu
+                </button>
+              )}
+              {onStartBattle && (
+                <button
+                  type="button"
+                  onClick={onStartBattle}
+                  className="btn-gold w-full sm:w-auto px-5 py-2.5 text-xs font-extrabold cursor-pointer inline-flex items-center justify-center gap-2"
+                >
+                  <GoldIcon name="target" className="w-4 h-4" />
+                  Enter Battle
+                </button>
+              )}
+            </div>
           </FadeUp>
         </div>
       </section>

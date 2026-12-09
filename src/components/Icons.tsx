@@ -42,6 +42,11 @@ const PATHS: Record<string, string> = {
   wrench: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.7-3.7a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9l-3.7 3.7z',
   back: 'M15 18l-6-6 6-6',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4.2-4.2',
+  bag: 'M5 8h14l-1.2 12H6.2zM9 8V6a3 3 0 0 1 6 0v2M9.5 12h5',
+  book: 'M4 5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1-2-2zM4 17h15M8 7h7M8 10.5h5',
+  save: 'M4 4h12l4 4v12H4zM8 4v6h8V4M8 20v-6h8v6',
+  map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',
+  pc: 'M3 4h18v11H3zM8 20h8M12 15v5',
 };
 
 const FILLED = new Set(['star', 'bolt', 'sparkle', 'crown', 'send', 'heart', 'moon', 'diamond']);
