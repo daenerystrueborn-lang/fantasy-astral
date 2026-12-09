@@ -351,7 +351,7 @@ export const NAME_STYLES: NameStyleDef[] = [
     label: 'Gold Shadow',
     sampleName: 'Kingpin',
     fontFamily: FONTS.bun,
-    glowColor: '#DDAE3C',
+    glowColor: '#8b7cf6',
     color: '#ffffff',
     textShadow: '2px 2px 0 #B3821C, 4px 4px 0 #5a3d00',
   },
@@ -385,7 +385,7 @@ export const NAME_STYLES: NameStyleDef[] = [
 ];
 
 export const PROFILE_THEMES: ProfileThemeDef[] = [
-  { id: 'gold', label: 'Gold Noir', accent: '#E5B94A', bannerFrom: '#4a3510', bannerTo: '#0B0A09', bg: '#0B0A09' },
+  { id: 'gold', label: 'Atsu Violet', accent: '#8B7CF6', bannerFrom: '#1b1730', bannerTo: '#000000', bg: '#000000' },
   { id: 'crimson', label: 'Crimson', accent: '#ef3349', bannerFrom: '#8c0f22', bannerTo: '#140608', bg: '#140608' },
   { id: 'rose', label: 'Rose', accent: '#ff6fa5', bannerFrom: '#a32456', bannerTo: '#1c0d14', bg: '#1c0d14' },
   { id: 'emerald', label: 'Emerald', accent: '#27d98a', bannerFrom: '#0d7548', bannerTo: '#06130e', bg: '#06130e' },

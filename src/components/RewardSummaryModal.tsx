@@ -84,7 +84,7 @@ export function RewardSummaryModal({ reward, onClose }: RewardSummaryModalProps)
                 className="w-28 h-28 rounded-2xl overflow-hidden border border-[var(--gold2)]/50 p-1.5"
                 style={{
                   background:
-                    'radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--gold1) 24%, transparent), var(--panel2))',
+                    'none',
                 }}
               >
                 <img

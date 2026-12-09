@@ -446,13 +446,9 @@ export default function App() {
     const root = document.documentElement;
     root.classList.toggle('rm', state.settings.reduceMotion);
     root.setAttribute('data-profile-theme', activeAppTheme);
-    if (state.settings.displayTheme === 'auto') {
-      const prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
-      root.setAttribute('data-theme', prefersLight ? 'light' : 'dark');
-    } else {
-      root.setAttribute('data-theme', state.settings.displayTheme);
-    }
-  }, [state.settings.displayTheme, state.settings.reduceMotion, activeAppTheme]);
+    // The UI is pure black only — display theme is no longer switchable.
+    root.setAttribute('data-theme', 'dark');
+  }, [state.settings.reduceMotion, activeAppTheme]);
 
   useEffect(() => {
     if (!toastMsg) return;
@@ -2001,7 +1997,7 @@ export default function App() {
                     className="w-7 h-7 rounded-full p-[1.5px] shrink-0"
                     style={{ background: 'var(--gold-grad)' }}
                   >
-                    <span className="w-full h-full rounded-full flex items-center justify-center text-[11px] font-extrabold text-[var(--gold-text)] overflow-hidden bg-[#17110a]">
+                    <span className="w-full h-full rounded-full flex items-center justify-center text-[11px] font-extrabold text-[var(--gold-text)] overflow-hidden bg-[var(--gold-text)]">
                       <PlayerAvatarImg src={state.pfpUrl} name={state.settings.name || 'A'} />
                     </span>
                   </span>
@@ -2360,7 +2356,7 @@ export default function App() {
                 style={active ? { background: 'var(--gold-grad)' } : undefined}
                 className={`relative h-10 rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ${
                   active
-                    ? 'flex-[2.3] px-3 gap-1.5 text-[var(--gold-text)] font-extrabold shadow-[0_4px_14px_color-mix(in_srgb,var(--gold2)_35%,transparent)]'
+                    ? 'flex-[2.3] px-3 gap-1.5 text-[var(--gold-text)] font-extrabold shadow-none'
                     : 'flex-1 text-[var(--muted)] hover:text-[var(--ink)]'
                 }`}
               >

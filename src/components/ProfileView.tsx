@@ -795,7 +795,7 @@ export function ProfileView({
                 ? hoveredBagDrop
                   ? 'border-2 border-dashed border-[var(--gold1)] bg-[var(--gold2)]/12'
                   : 'border-2 border-dashed border-[var(--gold2)]/60 bg-white/[0.04]'
-                : 'bg-[#09090d]/85 border-white/[0.08]'
+                : 'bg-[#000000]/85 border-white/[0.08]'
             }`}
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
@@ -835,25 +835,25 @@ export function ProfileView({
 
             {/* Rarity & Category Summary Metrics */}
             <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div className="rounded-2xl bg-[#050507]/85 border border-white/[0.06] px-3.5 py-2.5">
+              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-3.5 py-2.5">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-white/45">Bag Stacks</div>
                 <div className="text-base font-extrabold text-white tabular-nums mt-0.5">
                   {enrichedInventory.length}
                 </div>
               </div>
-              <div className="rounded-2xl bg-[#050507]/85 border border-white/[0.06] px-3.5 py-2.5">
+              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-3.5 py-2.5">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-white/45">Adventure Chest</div>
                 <div className="text-base font-extrabold text-[var(--gold1)] tabular-nums mt-0.5">
                   {enrichedChest.length}
                 </div>
               </div>
-              <div className="rounded-2xl bg-[#050507]/85 border border-white/[0.06] px-3.5 py-2.5">
+              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-3.5 py-2.5">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-white/45">Mythic / Leg.</div>
                 <div className="text-base font-extrabold text-white tabular-nums mt-0.5">
                   {(raritySummary.mythic ?? 0) + (raritySummary.legendary ?? 0) + (raritySummary.divine ?? 0)}
                 </div>
               </div>
-              <div className="rounded-2xl bg-[#050507]/85 border border-white/[0.06] px-3.5 py-2.5">
+              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-3.5 py-2.5">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-white/45">Equipped Slots</div>
                 <div className="text-base font-extrabold text-white tabular-nums mt-0.5">
                   {Object.values(state.equippedGear).filter(Boolean).length} / {armorSlotKeys.length}
@@ -871,7 +871,7 @@ export function ProfileView({
                       type="button"
                       onClick={() => setAdventureBoxOpen(true)}
                       title={`${stack.name} (×${stack.qty})`}
-                      className="relative group rounded-2xl bg-[#050507] border border-white/[0.07] hover:border-[var(--gold1)]/50 p-1.5 cursor-pointer transition-colors"
+                      className="relative group rounded-2xl bg-[#000000] border border-white/[0.07] hover:border-[var(--gold1)]/50 p-1.5 cursor-pointer transition-colors"
                     >
                       <ShopItemArtwork
                         item={{
@@ -884,7 +884,7 @@ export function ProfileView({
                         className="w-10 h-10"
                       />
                       {stack.qty > 1 && (
-                        <span className="absolute -bottom-1 -right-1 px-1.5 py-0.2 rounded-full bg-[var(--gold2)] text-[#09090d] text-[9px] font-extrabold tabular-nums">
+                        <span className="absolute -bottom-1 -right-1 px-1.5 py-0.2 rounded-full bg-[var(--gold2)] text-[#000000] text-[9px] font-extrabold tabular-nums">
                           {stack.qty}
                         </span>
                       )}
@@ -1039,7 +1039,7 @@ export function ProfileView({
                       className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col min-h-[280px] max-h-[58vh] transition-colors ${
                         bagBoxDropActive
                           ? 'bg-[var(--gold2)]/12 border-2 border-dashed border-[var(--gold1)]'
-                          : 'bg-[#050507] border-white/[0.07]'
+                          : 'bg-[#000000] border-white/[0.07]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
@@ -1188,7 +1188,7 @@ export function ProfileView({
                       className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col min-h-[280px] max-h-[58vh] transition-colors ${
                         chestBoxDropActive
                           ? 'bg-[var(--gold2)]/12 border-2 border-dashed border-[var(--gold1)]'
-                          : 'bg-[#050507] border-white/[0.07]'
+                          : 'bg-[#000000] border-white/[0.07]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
@@ -1540,7 +1540,7 @@ export function ProfileView({
                       className="w-12 h-12 rounded-full overflow-hidden ring-1 ring-[var(--gold2)]/60 shrink-0 flex items-center justify-center font-extrabold text-sm text-[var(--gold-text)]"
                       style={{
                         background:
-                          'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.75), var(--gold2) 55%, #17110a 150%)',
+                          'var(--gold2)',
                       }}
                     >
                       <PlayerAvatarImg src={state.pfpUrl} name={displayName} />
@@ -1754,29 +1754,6 @@ export function ProfileView({
                 </button>
                   </>
                 )}
-
-                <div
-                  className={`flex items-center justify-between gap-4 ${
-                    state.signedIn ? 'pt-2 border-t border-[var(--border-soft)]' : ''
-                  }`}
-                >
-                  <span className="text-sm font-semibold">Theme</span>
-                  <div className="inline-flex p-1 rounded-full bg-[var(--surface)] border border-[var(--border-soft)]">
-                    {(['dark', 'light', 'auto'] as DisplayTheme[]).map((th) => (
-                      <button
-                        key={th}
-                        type="button"
-                        aria-pressed={state.settings.displayTheme === th}
-                        onClick={() => onUpdateSettings({ displayTheme: th })}
-                        className={`px-3.5 py-1 rounded-full text-xs font-bold capitalize cursor-pointer ${
-                          state.settings.displayTheme === th ? 'gold-fill' : 'text-[var(--muted)]'
-                        }`}
-                      >
-                        {th}
-                      </button>
-                    ))}
-                  </div>
-                </div>
 
                 <div className="flex items-center justify-between gap-4">
                   <span className="text-sm font-semibold">Reduce motion</span>

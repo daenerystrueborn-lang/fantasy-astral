@@ -335,7 +335,7 @@ export function PokemonView({
                     onClick={() => openPokemonModal({ dexId: mon.dexId, name: mon.name, fallbackMon: mon })}
                     className="rounded-3xl p-4 sm:p-5 text-left relative transition-transform hover:-translate-y-0.5 cursor-pointer flex flex-col items-center overflow-hidden border border-[var(--border-soft)]"
                     style={{
-                      background: `radial-gradient(circle at 50% 20%, ${meta.color}22 0%, var(--card) 72%)`,
+                      background: 'var(--card)',
                     }}
                   >
                     <span className="absolute top-3.5 left-4 text-xs text-[var(--muted)] tabular-nums">

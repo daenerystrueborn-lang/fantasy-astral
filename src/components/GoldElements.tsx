@@ -263,7 +263,7 @@ export function GoldProfileCard({
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              'radial-gradient(ellipse 70% 80% at 72% 35%, color-mix(in srgb, var(--ac) 24%, transparent), transparent 72%)',
+              'none',
           }}
         />
         {/* Decorative ornaments only on fallback gradient banner so custom banner art stays clear */}

@@ -7,7 +7,7 @@
   },
   "android": {
     "allowMixedContent": false,
-    "backgroundColor": "#050507"
+    "backgroundColor": "#000000"
   },
   "plugins": {
     "SocialLogin": {

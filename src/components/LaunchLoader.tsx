@@ -27,7 +27,7 @@ export function LaunchLoader({
         className="pointer-events-none absolute w-72 h-72 rounded-full"
         style={{
           background:
-            'radial-gradient(circle, color-mix(in srgb, var(--gold2) 16%, transparent) 0%, transparent 70%)',
+            'none',
         }}
         aria-hidden="true"
       />
@@ -89,13 +89,13 @@ export function LaunchLoader({
           <g className="cat-eye-blink" style={{ transformOrigin: '43px 59px' }}>
             <ellipse cx="43" cy="59" rx="5.2" ry="6.2" fill="url(#catGoldGrad)" />
             <ellipse cx="43.8" cy="59" rx="2.1" ry="4.5" fill="var(--panel2)" />
-            <circle cx="41.4" cy="56.4" r="1.4" fill="#fffdf6" opacity="0.92" />
+            <circle cx="41.4" cy="56.4" r="1.4" fill="#ffffff" opacity="0.92" />
           </g>
 
           <g className="cat-eye-blink" style={{ transformOrigin: '77px 59px' }}>
             <ellipse cx="77" cy="59" rx="5.2" ry="6.2" fill="url(#catGoldGrad)" />
             <ellipse cx="76.2" cy="59" rx="2.1" ry="4.5" fill="var(--panel2)" />
-            <circle cx="74.6" cy="56.4" r="1.4" fill="#fffdf6" opacity="0.92" />
+            <circle cx="74.6" cy="56.4" r="1.4" fill="#ffffff" opacity="0.92" />
           </g>
 
           {/* Soft Cheek Blush */}
@@ -140,7 +140,7 @@ export function LaunchLoader({
               style={{
                 width: `${safeProgress}%`,
                 background:
-                  'linear-gradient(90deg, var(--gold3) 0%, var(--gold2) 55%, var(--gold1) 100%)',
+                  'var(--gold2)',
               }}
             />
           </div>

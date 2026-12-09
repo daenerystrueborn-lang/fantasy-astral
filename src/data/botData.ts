@@ -600,5 +600,5 @@ export const RARITY_COLORS: Record<string, [string, string]> = {
   epic: ['#9b6bff', '#1c0f38'],
   rare: ['#38bdf8', '#092233'],
   uncommon: ['#34d399', '#08291d'],
-  common: ['#9a9283', '#161412'],
+  common: ['#9b9ba6', '#161412'],
 };

@@ -197,10 +197,10 @@ export function PlayerProfileView({
                 style={{ background: 'var(--gold-grad)' }}
               >
                 <div
-                  className="w-full h-full rounded-full flex items-center justify-center font-extrabold text-2xl text-[#0b0a09] overflow-hidden"
+                  className="w-full h-full rounded-full flex items-center justify-center font-extrabold text-2xl text-[#000000] overflow-hidden"
                   style={{
                     background:
-                      'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.75), var(--gold2) 55%, #17110a 150%)',
+                      'var(--gold2)',
                   }}
                 >
                   <PlayerAvatarImg src={lookupFallback.avatarUrl} name={lookupFallback.name} />

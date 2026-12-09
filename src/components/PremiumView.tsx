@@ -89,8 +89,8 @@ export function PremiumView({
           </linearGradient>
           <linearGradient id="astralPcSilverOrb" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#ffffff" />
-            <stop offset="0.55" stopColor="#c9c3b4" />
-            <stop offset="1" stopColor="#6f6a5f" />
+            <stop offset="0.55" stopColor="#c4c4cc" />
+            <stop offset="1" stopColor="#66666f" />
           </linearGradient>
         </defs>
       </svg>
@@ -139,7 +139,7 @@ export function PremiumView({
             className="absolute inset-0"
             style={{
               background:
-                'radial-gradient(ellipse 52% 82% at 80% 42%, color-mix(in srgb, var(--gold2) 12%, transparent), transparent 72%)',
+                'none',
             }}
           />
         </div>
@@ -259,13 +259,13 @@ export function PremiumView({
                       <circle cx="24" cy="24" r="22.5" fill="none" stroke="#fff" strokeOpacity={isPlatinum ? '0.5' : '0.38'} />
                       {isFeatured ? (
                         <>
-                          <path d="M13 33c6 2 11-3 11-9s5-11 11-9" fill="none" stroke="#17110A" strokeWidth="4.5" strokeLinecap="round" />
-                          <path d="M13 24c4 0 6-2 8-5M27 29c2-3 4-5 8-5" fill="none" stroke="#17110A" strokeWidth="3.5" strokeLinecap="round" opacity=".7" />
+                          <path d="M13 33c6 2 11-3 11-9s5-11 11-9" fill="none" stroke="var(--gold-text)" strokeWidth="4.5" strokeLinecap="round" />
+                          <path d="M13 24c4 0 6-2 8-5M27 29c2-3 4-5 8-5" fill="none" stroke="var(--gold-text)" strokeWidth="3.5" strokeLinecap="round" opacity=".7" />
                         </>
                       ) : isPlatinum ? (
                         <path d="M14 18c6-4 12-2 14 4s6 8 8 6M12 30c5 3 10 1 12-3" fill="none" stroke="#2a2620" strokeWidth="4.5" strokeLinecap="round" />
                       ) : (
-                        <path d="M12 31c7 1 10-4 12-8s6-7 12-5M12 22c5-3 9-1 12 3s7 6 12 4" fill="none" stroke="#17110A" strokeWidth="4.5" strokeLinecap="round" />
+                        <path d="M12 31c7 1 10-4 12-8s6-7 12-5M12 22c5-3 9-1 12 3s7 6 12 4" fill="none" stroke="var(--gold-text)" strokeWidth="4.5" strokeLinecap="round" />
                       )}
                       <ellipse cx="24" cy="10" rx="14" ry="6" fill="#fff" opacity=".24" />
                     </svg>
@@ -413,7 +413,7 @@ export function PremiumView({
                 {activePreviewTheme.label} Theme
               </span>
               <span
-                className="px-3 py-1 rounded-full text-[11px] font-extrabold text-[#110c05]"
+                className="px-3 py-1 rounded-full text-[11px] font-extrabold text-[#000000]"
                 style={{ background: activePreviewTheme.accent }}
               >
                 App-Wide Accent
@@ -436,7 +436,7 @@ export function PremiumView({
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span
-                    className="px-4 py-2 rounded-full text-xs font-extrabold text-[#110c05]"
+                    className="px-4 py-2 rounded-full text-xs font-extrabold text-[#000000]"
                     style={{ background: activePreviewTheme.accent }}
                   >
                     Primary Action

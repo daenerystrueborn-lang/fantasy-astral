@@ -182,14 +182,14 @@ export function LeaderboardView({
             className="absolute inset-0"
             style={{
               background:
-                'linear-gradient(180deg, rgba(10, 9, 8, 0.2) 0%, transparent 26%, color-mix(in srgb, var(--bg) 35%, transparent) 72%, var(--bg) 100%)',
+                'linear-gradient(180deg, rgba(0, 0, 0, 0.2) 0%, transparent 26%, color-mix(in srgb, var(--bg) 35%, transparent) 72%, var(--bg) 100%)',
             }}
           />
           <div
             className="absolute inset-0"
             style={{
               background:
-                'radial-gradient(ellipse 68% 95% at 78% 36%, color-mix(in srgb, var(--gold2) 18%, transparent), transparent 72%)',
+                'none',
             }}
           />
         </div>
@@ -324,9 +324,9 @@ export function LeaderboardView({
                     className="rounded-2xl bg-[var(--card)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] px-4 py-3 flex items-center gap-3 text-left cursor-pointer transition-colors"
                   >
                     <span
-                      className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#0b0a09] shrink-0"
+                      className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#000000] shrink-0"
                       style={{
-                        background: `radial-gradient(circle at 30% 25%, rgba(255,255,255,0.65), ${m.accent} 45%, #0b0a09 135%)`,
+                        background: `${m.accent}`,
                         border: '1.5px solid rgba(221, 174, 60, 0.5)',
                       }}
                     >
@@ -365,10 +365,10 @@ export function LeaderboardView({
                   className="rounded-2xl bg-[var(--card)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] px-4 py-3 flex items-center gap-3 text-left cursor-pointer transition-colors"
                 >
                   <span
-                    className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#0b0a09] shrink-0"
+                    className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#000000] shrink-0"
                     style={{
                       background:
-                        'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.65), var(--gold2) 45%, #0b0a09 135%)',
+                        'var(--gold2)',
                     }}
                   >
                     <PlayerAvatarImg src={lookupFallback.avatarUrl} name={lookupFallback.name} />
@@ -415,7 +415,7 @@ export function LeaderboardView({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {topThree.map((entry, idx) => {
               const rank = entry.position || idx + 1;
-              const ringColor = rank === 1 ? '#DDAE3C' : rank === 2 ? '#8A93A3' : '#B86A35';
+              const ringColor = rank === 1 ? '#8b7cf6' : rank === 2 ? '#8A93A3' : '#B86A35';
               const clickable = !entry.uid.startsWith('row_');
               const roleInput = {
                 role: entry.role,
@@ -451,28 +451,28 @@ export function LeaderboardView({
                   style={{
                     background:
                       rank === 1
-                        ? 'radial-gradient(circle at 0% 50%, rgba(221, 174, 60, 0.16), var(--card) 75%)'
+                        ? 'none'
                         : undefined,
                   }}
                 >
                   <span
-                    className="w-6 h-6 rounded-full flex items-center justify-center font-extrabold text-[11px] text-[#17110A] shrink-0 tabular-nums"
+                    className="w-6 h-6 rounded-full flex items-center justify-center font-extrabold text-[11px] text-[var(--gold-text)] shrink-0 tabular-nums"
                     style={{
                       background:
                         rank === 1
-                          ? 'linear-gradient(180deg, #F7DE86, #B3821C)'
+                          ? '#8b7cf6'
                           : rank === 2
-                            ? 'linear-gradient(180deg, #F4F6FA, #8A93A3)'
-                            : 'linear-gradient(180deg, #F0B27A, #9A5520)',
+                            ? '#c9ced8'
+                            : '#c27a45',
                     }}
                   >
                     {rank}
                   </span>
 
                   <span
-                    className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#0b0a09] shrink-0"
+                    className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#000000] shrink-0"
                     style={{
-                      background: `radial-gradient(circle at 30% 25%, rgba(255,255,255,0.65), ${entry.accent} 45%, #0b0a09 135%)`,
+                      background: `${entry.accent}`,
                       border: `2px solid ${ringColor}`,
                     }}
                   >
@@ -556,9 +556,9 @@ export function LeaderboardView({
                       #{rank}
                     </span>
                     <span
-                      className="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-xs text-[#0b0a09] shrink-0"
+                      className="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-xs text-[#000000] shrink-0"
                       style={{
-                        background: `radial-gradient(circle at 30% 25%, rgba(255,255,255,0.6), ${u.accent} 45%, #0b0a09 135%)`,
+                        background: `${u.accent}`,
                       }}
                     >
                       <PlayerAvatarImg src={u.avatarUrl} name={u.name} />

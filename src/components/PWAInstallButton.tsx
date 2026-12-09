@@ -102,9 +102,9 @@ export const OfflineIndicator: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 md:bottom-4 left-4 z-50 flex items-center gap-2 rounded-full bg-amber-500/95 px-3.5 py-1.5 text-xs font-bold text-[#17110a] shadow-lg backdrop-blur-md"
+      className="fixed bottom-20 md:bottom-4 left-4 z-50 flex items-center gap-2 rounded-full bg-amber-500/95 px-3.5 py-1.5 text-xs font-bold text-[var(--gold-text)] shadow-lg backdrop-blur-md"
     >
-      <span className="h-2 w-2 rounded-full bg-[#17110a] animate-pulse" aria-hidden="true" />
+      <span className="h-2 w-2 rounded-full bg-[var(--gold-text)] animate-pulse" aria-hidden="true" />
       <span>Offline Mode — Cached data active</span>
     </div>
   );

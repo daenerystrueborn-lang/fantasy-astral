@@ -459,7 +459,7 @@ export function ChatView({
               score: 0,
               display: '',
               rankTitle: lm.rank?.title,
-              accent: '#d4af37',
+              accent: '#8b7cf6',
               avatarUrl: lm.avatarUrl,
             });
           }
@@ -1072,7 +1072,7 @@ export function ChatView({
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 80% 48% at 50% -6%, color-mix(in srgb, var(--gold2) 13%, transparent), transparent 72%)',
+            'none',
         }}
         aria-hidden="true"
       />

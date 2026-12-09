@@ -233,7 +233,7 @@ export function StyleStudio({
             <div className="text-xs font-bold uppercase tracking-wider text-[var(--gold-ink)]">
               Live App &amp; Profile Cosmetics
             </div>
-            <p className="text-xs text-[#b7afa0] mt-0.5">
+            <p className="text-xs text-[#a9a9b3] mt-0.5">
               Picking a Profile Theme transforms buttons, progress bars &amp; accents across the whole app, plus your public Profile &amp; Leaderboard flair.
             </p>
           </div>
@@ -417,9 +417,9 @@ export function StyleStudio({
                 }`}
               >
                 <span
-                  className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center font-extrabold text-sm text-[#0b0a09] border-2 border-[var(--border-soft)]"
+                  className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center font-extrabold text-sm text-[#000000] border-2 border-[var(--border-soft)]"
                   style={{
-                    background: `radial-gradient(circle at 30% 25%, rgba(255,255,255,0.6), ${st.glowColor} 45%, #0b0a09 135%)`,
+                    background: `${st.glowColor}`,
                   }}
                 >
                   {(displayName || st.sampleName).charAt(0).toUpperCase()}
@@ -466,7 +466,7 @@ export function StyleStudio({
             const isLightBubble = shape.id === 'bubble';
             const isRadialCompact = shape.id === 'hex' || shape.id === 'circle';
             const textCls = isGoldFill
-              ? 'text-[#17110A]'
+              ? 'text-[var(--gold-text)]'
               : isLightBubble
                 ? 'text-[#0b0b0b]'
                 : 'text-[var(--ink)]';

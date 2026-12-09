@@ -336,7 +336,7 @@ export function SeasonView({
                 {openSpinBanners.map((c) => (
                   <div
                     key={c.id}
-                    className="group relative aspect-[9/16] rounded-3xl overflow-hidden bg-[#0a0908]"
+                    className="group relative aspect-[9/16] rounded-3xl overflow-hidden bg-[#000000]"
                   >
                     <CharacterPortraitImg src={c.image} alt={c.name} className="w-full h-full" />
                     <div
@@ -485,7 +485,7 @@ export function SeasonView({
                       key={c.id}
                       type="button"
                       onClick={() => openCharacterModal(c)}
-                      className="group relative aspect-[9/16] rounded-3xl overflow-hidden text-left cursor-pointer bg-[#0a0908] transition-transform duration-300 hover:-translate-y-1"
+                      className="group relative aspect-[9/16] rounded-3xl overflow-hidden text-left cursor-pointer bg-[#000000] transition-transform duration-300 hover:-translate-y-1"
                     >
                       <CharacterPortraitImg
                         src={c.image}
@@ -636,7 +636,7 @@ export function SeasonView({
                 className="absolute inset-0 pointer-events-none"
                 style={{
                   background:
-                    'linear-gradient(180deg, rgba(0,0,0,0.3) 0%, transparent 40%, #0b0a09 100%)',
+                    'linear-gradient(180deg, rgba(0,0,0,0.3) 0%, transparent 40%, #000000 100%)',
                 }}
               />
               <button
@@ -697,7 +697,7 @@ export function SeasonView({
                         }}
                         className="inline-flex items-center gap-2 pr-3 pl-1 py-1 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] text-xs font-semibold text-[var(--ink)] cursor-pointer transition-colors"
                       >
-                        <span className="w-6 h-6 rounded-full overflow-hidden bg-[#17110a] flex items-center justify-center text-[10px] font-bold text-[var(--gold-ink)] shrink-0">
+                        <span className="w-6 h-6 rounded-full overflow-hidden bg-[var(--gold-text)] flex items-center justify-center text-[10px] font-bold text-[var(--gold-ink)] shrink-0">
                           <PlayerAvatarImg src={w.avatarUrl} name={w.name} />
                         </span>
                         <span className="truncate max-w-[120px]">{w.name}</span>

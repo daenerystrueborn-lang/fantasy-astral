@@ -279,7 +279,7 @@ export function ShopView({
                 key={item.id}
                 className="rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3.5 relative overflow-hidden transition-transform hover:-translate-y-0.5 border border-white/[0.06]"
                 style={{
-                  background: `radial-gradient(circle at 50% 18%, ${item.colors[0]}26 0%, transparent 72%)`,
+                  background: 'transparent',
                 }}
               >
                 <button

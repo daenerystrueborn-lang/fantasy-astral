@@ -204,21 +204,21 @@ export function RegressorBackdropSlider({
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(90deg, rgba(10, 9, 8, 0.72) 0%, rgba(10, 9, 8, 0.36) 36%, rgba(10, 9, 8, 0.06) 68%, rgba(10, 9, 8, 0.28) 100%)',
+            'linear-gradient(90deg, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.36) 36%, rgba(0, 0, 0, 0.06) 68%, rgba(0, 0, 0, 0.28) 100%)',
         }}
       />
       <div
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(180deg, rgba(10, 9, 8, 0.24) 0%, transparent 24%, rgba(10, 9, 8, 0.22) 64%, var(--bg) 100%)',
+            'linear-gradient(180deg, rgba(0, 0, 0, 0.24) 0%, transparent 24%, rgba(0, 0, 0, 0.22) 64%, var(--bg) 100%)',
         }}
       />
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 65% 75% at 74% 32%, color-mix(in srgb, var(--gold2) 18%, transparent), transparent 72%)',
+            'none',
         }}
       />
     </div>
@@ -269,7 +269,7 @@ export function ShopHeroBackdrop({ subtle = false }: { subtle?: boolean }) {
         style={{
           background: subtle
             ? 'linear-gradient(180deg, var(--bg) 0%, transparent 24%, transparent 74%, var(--bg) 100%)'
-            : 'linear-gradient(180deg, rgba(10, 9, 8, 0.14) 0%, transparent 20%, transparent 72%, var(--bg) 100%)',
+            : 'linear-gradient(180deg, rgba(0, 0, 0, 0.14) 0%, transparent 20%, transparent 72%, var(--bg) 100%)',
         }}
       />
 
@@ -278,7 +278,7 @@ export function ShopHeroBackdrop({ subtle = false }: { subtle?: boolean }) {
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 52% 82% at 84% 38%, color-mix(in srgb, var(--gold2) 18%, transparent), transparent 72%)',
+            'none',
         }}
       />
     </div>
@@ -314,11 +314,11 @@ export function MonsterArt({
       </defs>
       <ellipse cx="50" cy="60" rx="31" ry="28" fill={`url(#${gradId})`} />
       <ellipse cx="50" cy="68" rx="18" ry="13" fill="#fff" opacity="0.22" />
-      <circle cx="40" cy="54" r="5" fill="#17110A" />
-      <circle cx="60" cy="54" r="5" fill="#17110A" />
+      <circle cx="40" cy="54" r="5" fill="var(--gold-text)" />
+      <circle cx="60" cy="54" r="5" fill="var(--gold-text)" />
       <circle cx="41.5" cy="52.5" r="1.6" fill="#fff" />
       <circle cx="61.5" cy="52.5" r="1.6" fill="#fff" />
-      <path d="M44 66q6 5 12 0" fill="none" stroke="#17110A" strokeWidth="2.5" strokeLinecap="round" />
+      <path d="M44 66q6 5 12 0" fill="none" stroke="var(--gold-text)" strokeWidth="2.5" strokeLinecap="round" />
     </svg>
   );
 }
@@ -486,7 +486,7 @@ export function ShopItemArtwork({
         <span
           className="absolute inset-0 rounded-full pointer-events-none blur-md opacity-60"
           style={{
-            background: `radial-gradient(circle, ${item.colors[0]}80 0%, transparent 70%)`,
+            background: 'transparent',
           }}
         />
         {showFallbackIcon && (
@@ -524,14 +524,14 @@ export function ShopItemArtwork({
     <span
       className={`relative rounded-2xl flex items-center justify-center border border-white/10 text-[var(--gold1)] overflow-hidden shrink-0 ${className}`}
       style={{
-        background: `radial-gradient(circle at 35% 25%, ${item.colors[0]}55, ${item.colors[1]}ee 88%)`,
+        background: item.colors[1],
       }}
     >
       {showFallbackIcon && <GoldIcon name={icon} className="w-1/2 h-1/2 opacity-75" />}
       {!showFallbackIcon && !loaded && (
         <span
           className="absolute inset-2 rounded-xl animate-pulse opacity-35"
-          style={{ background: `radial-gradient(circle, ${item.colors[0]}88, transparent 75%)` }}
+          style={{ background: 'transparent' }}
         />
       )}
       {item.image && !failed && (
@@ -697,7 +697,7 @@ export function GuildBannerImg({
         className={`flex flex-col items-center justify-center bg-[var(--panel)] text-[var(--gold1)] select-none ${className}`}
         style={{
           background:
-            'radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--gold2) 22%, transparent), var(--panel) 75%)',
+            'none',
         }}
       >
         {emoji ? (

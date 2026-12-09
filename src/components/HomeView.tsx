@@ -187,10 +187,10 @@ export function HomeView({
                   style={{
                     background:
                       idx === 0
-                        ? 'radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--gold1) 24%, transparent), transparent 68%)'
+                        ? 'none'
                         : idx === 1
-                          ? 'radial-gradient(circle at 50% 35%, rgba(176, 132, 255, 0.22), transparent 68%)'
-                          : 'radial-gradient(circle at 50% 35%, rgba(255, 111, 165, 0.20), transparent 68%)',
+                          ? 'none'
+                          : 'none',
                   }}
                 />
                 <div
@@ -259,7 +259,7 @@ export function HomeView({
             className="absolute inset-0 pointer-events-none"
             style={{
               background:
-                'linear-gradient(90deg, var(--bg) 0%, rgba(5, 5, 7, 0.86) 36%, rgba(5, 5, 7, 0.28) 72%, rgba(5, 5, 7, 0.72) 100%)',
+                'linear-gradient(90deg, var(--bg) 0%, rgba(0, 0, 0, 0.86) 36%, rgba(0, 0, 0, 0.28) 72%, rgba(0, 0, 0, 0.72) 100%)',
             }}
             aria-hidden="true"
           />
@@ -275,7 +275,7 @@ export function HomeView({
             className="absolute inset-0 pointer-events-none"
             style={{
               background:
-                'radial-gradient(ellipse 55% 80% at 22% 50%, rgba(155, 107, 255, 0.14), transparent 72%)',
+                'none',
             }}
             aria-hidden="true"
           />
@@ -329,7 +329,7 @@ export function HomeView({
                       background:
                         i === 0
                           ? 'var(--gold-grad)'
-                          : 'linear-gradient(180deg, rgba(215,184,255,0.75), rgba(91,43,214,0.45))',
+                          : 'var(--gold2)',
                     }}
                   >
                     <span className="w-full h-full rounded-full overflow-hidden bg-[var(--panel)] text-[var(--gold1)] flex items-center justify-center">
@@ -430,7 +430,7 @@ export function HomeView({
             className="absolute inset-0 pointer-events-none"
             style={{
               background:
-                'radial-gradient(ellipse 68% 85% at 74% 50%, rgba(255, 138, 61, 0.14), rgba(79, 179, 255, 0.08) 46%, transparent 74%)',
+                'none',
             }}
             aria-hidden="true"
           />
@@ -509,7 +509,7 @@ export function HomeView({
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              'radial-gradient(ellipse 68% 72% at 50% 42%, color-mix(in srgb, var(--gold1) 11%, transparent), transparent 70%)',
+              'none',
           }}
           aria-hidden="true"
         />
@@ -588,14 +588,10 @@ export function HomeView({
                 const rimColor = isFirst
                   ? 'var(--gold-grad)'
                   : isSecond
-                    ? 'linear-gradient(180deg, #F4F6FA, #7A8394)'
-                    : 'linear-gradient(180deg, #F0B27A, #8C4A19)';
+                    ? '#c9ced8'
+                    : '#c27a45';
 
-                const pedestalBg = isFirst
-                  ? 'linear-gradient(180deg, color-mix(in srgb, var(--gold2) 18%, transparent) 0%, color-mix(in srgb, var(--gold2) 4%, transparent) 55%, transparent 100%)'
-                  : isSecond
-                    ? 'linear-gradient(180deg, rgba(210, 220, 236, 0.11) 0%, rgba(210, 220, 236, 0.02) 55%, transparent 100%)'
-                    : 'linear-gradient(180deg, rgba(240, 178, 122, 0.11) 0%, rgba(240, 178, 122, 0.02) 55%, transparent 100%)';
+                const pedestalBg = 'none';
 
                 return (
                   <button
@@ -632,9 +628,9 @@ export function HomeView({
                       style={{ background: rimColor }}
                     >
                       <span
-                        className="w-full h-full rounded-full overflow-hidden flex items-center justify-center font-extrabold text-base text-[#0b0a09]"
+                        className="w-full h-full rounded-full overflow-hidden flex items-center justify-center font-extrabold text-base text-[#000000]"
                         style={{
-                          background: `radial-gradient(circle at 30% 25%, rgba(255,255,255,0.65), ${entry.accent} 45%, #0b0a09 135%)`,
+                          background: `${entry.accent}`,
                         }}
                       >
                         <PlayerAvatarImg src={entry.avatarUrl} name={entry.name} />
@@ -690,7 +686,7 @@ export function HomeView({
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              'radial-gradient(ellipse 68% 68% at 50% 50%, color-mix(in srgb, var(--gold1) 12%, transparent), transparent 72%)',
+              'none',
           }}
           aria-hidden="true"
         />
@@ -733,8 +729,8 @@ export function HomeView({
                   onClick={onOpenPremium}
                   style={{
                     background: plan.popular
-                      ? 'linear-gradient(180deg, color-mix(in srgb, var(--gold2) 17%, transparent) 0%, color-mix(in srgb, var(--gold2) 4%, transparent) 75%, transparent 100%)'
-                      : 'linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, transparent 90%)',
+                      ? 'none'
+                      : 'none',
                   }}
                   className="group relative rounded-t-2xl p-5 text-left cursor-pointer transition-transform duration-200 hover:-translate-y-1"
                 >
@@ -804,7 +800,7 @@ export function HomeView({
                       key={q.id}
                       style={{
                         background:
-                          'linear-gradient(135deg, color-mix(in srgb, var(--gold2) 9%, transparent) 0%, rgba(255, 255, 255, 0.02) 70%, transparent 100%)',
+                          'none',
                       }}
                       className="rounded-2xl p-4 flex flex-col justify-between gap-3"
                     >
@@ -878,7 +874,7 @@ export function HomeView({
             className="absolute inset-0 pointer-events-none"
             style={{
               background:
-                'radial-gradient(ellipse 68% 66% at 24% 42%, color-mix(in srgb, var(--gold2) 12%, transparent), transparent 72%)',
+                'none',
             }}
             aria-hidden="true"
           />
