@@ -974,9 +974,27 @@ input.gold-range::-webkit-slider-thumb {
   height: 158px;
   overflow: hidden;
   background:
-    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 14px),
-    radial-gradient(circle at 80% 20%, color-mix(in srgb, var(--pf-accent) 45%, transparent), transparent 48%),
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.045) 0 2px, transparent 2px 14px),
+    radial-gradient(circle at 80% 20%, color-mix(in srgb, var(--pf-accent) 38%, transparent), transparent 52%),
+    radial-gradient(circle at 12% 120%, color-mix(in srgb, var(--pf-accent) 22%, transparent), transparent 46%),
     linear-gradient(135deg, var(--bn1), var(--bn2));
+}
+
+/* Atsu engraved edge under the banner art */
+.gold-pf-bn::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--pf-accent) 55%, transparent) 22%,
+    color-mix(in srgb, var(--pf-accent) 70%, transparent) 50%,
+    color-mix(in srgb, var(--pf-accent) 55%, transparent) 78%,
+    transparent
+  );
+  pointer-events: none;
 }
 
 .gold-pf.gold-pf-engraved .gold-pf-bn {
@@ -1552,4 +1570,25 @@ html[data-keyboard-open="true"] .chat-composer-bar {
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--gold-ink);
+}
+
+/* ===== Field language: Atsu quiet wells that light up dark gold on focus ===== */
+@layer base {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):focus,
+  textarea:focus,
+  select:focus {
+    border-color: color-mix(in srgb, var(--gold2) 62%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold2) 13%, transparent);
+    outline: none;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: color-mix(in srgb, var(--muted) 82%, transparent);
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--gold2);
+  }
 }
