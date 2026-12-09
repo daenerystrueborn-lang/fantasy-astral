@@ -17,6 +17,7 @@ import {
   PlayerAvatarImg,
   RegressorBackdropSlider,
 } from './Icons';
+import { Tabs } from './ui/Tab';
 
 interface SeasonViewProps {
   state: PlayerState;
@@ -205,8 +206,8 @@ export function SeasonView({
 
         <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           <FadeUp immediate index={0} className="space-y-4 max-w-2xl">
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--gold1)]">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2 text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--gold1)]">
                 <span>{season ? `Season ${season.number} · ${season.tag}` : 'Active Season'}</span>
                 {season?.remainingMs ? (
                   <span className="text-white/75 font-semibold tracking-normal normal-case tabular-nums">
@@ -223,7 +224,7 @@ export function SeasonView({
             </div>
 
             {state.signedIn && season && (
-              <div className="space-y-2.5 max-w-xl">
+              <div className="space-y-3 max-w-xl">
                 <div className="flex flex-wrap items-center gap-5 text-xs sm:text-sm tabular-nums">
                   <div>
                     <span className="text-white/70">Pass Tier </span>
@@ -262,50 +263,13 @@ export function SeasonView({
       {/* Page Switcher Tabs */}
       <FadeUp index={1} className="max-w-6xl mx-auto px-4 sm:px-6 space-y-5">
       <div>
-        <div
-          className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex p-1 rounded-xl bg-[var(--card)] border border-[var(--border-soft)]"
-          role="tablist"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'season'}
-            onClick={() => setSubTab('season')}
-            className={`px-2.5 sm:px-4 py-2 rounded-full text-[11px] sm:text-xs font-bold cursor-pointer whitespace-nowrap text-center ${
-              subTab === 'season' ? 'gold-fill' : 'text-[var(--muted)] hover:text-[var(--ink)]'
-            }`}
-          >
-            Season ({seasonRoster.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'all'}
-            onClick={() => setSubTab('all')}
-            className={`px-2.5 sm:px-4 py-2 rounded-full text-[11px] sm:text-xs font-bold cursor-pointer whitespace-nowrap text-center ${
-              subTab === 'all' ? 'gold-fill' : 'text-[var(--muted)] hover:text-[var(--ink)]'
-            }`}
-          >
-            Characters ({characters.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'pass'}
-            onClick={() => setSubTab('pass')}
-            className={`px-2.5 sm:px-4 py-2 rounded-full text-[11px] sm:text-xs font-bold cursor-pointer whitespace-nowrap text-center ${
-              subTab === 'pass' ? 'gold-fill' : 'text-[var(--muted)] hover:text-[var(--ink)]'
-            }`}
-          >
-            Pass ({season?.tiers.length ?? 0})
-          </button>
-        </div>
+        <Tabs variant="segmented" label="Season sections" items={[{ id: 'season', label: `Season (${seasonRoster.length})` }, { id: 'all', label: `Characters (${characters.length})` }, { id: 'pass', label: `Pass (${season?.tiers.length ?? 0})` }]} value={subTab} onChange={setSubTab} className="w-full sm:w-auto" />
       </div>
 
       {subTab !== 'pass' ? (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--card)] border border-[var(--border-soft)] px-4 py-3">
-            <div className="flex items-center gap-2.5 text-xs">
+            <div className="flex items-center gap-3 text-xs">
               <GoldIcon
                 name={openSpinBanners.length > 0 ? 'sparkle' : 'lock'}
                 className="w-4 h-4 text-[var(--gold-ink)]"
@@ -318,7 +282,7 @@ export function SeasonView({
                     : 'Sign in to check live spin eligibility'}
               </span>
             </div>
-            <span className="text-[11px] font-semibold text-[var(--muted)] tabular-nums">
+            <span className="text-[length:var(--fs-2xs)] font-semibold text-[var(--muted)] tabular-nums">
               {openSpinBanners.length} Open
             </span>
           </div>
@@ -346,26 +310,26 @@ export function SeasonView({
                           'linear-gradient(180deg, rgba(0,0,0,0.18) 0%, transparent 35%, rgba(0,0,0,0.95) 100%)',
                       }}
                     />
-                    <div className="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 right-2.5 sm:right-3 flex items-center justify-between gap-1.5">
+                    <div className="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 right-2.5 sm:right-3 flex items-center justify-between gap-2">
                       <span
-                        className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider bg-black/70 backdrop-blur-sm whitespace-nowrap truncate min-w-0 leading-none"
+                        className="px-2 sm:px-3 py-[var(--sp-0)] sm:py-1 rounded-full text-[length:var(--fs-2xs)] sm:text-[length:var(--fs-2xs)] font-extrabold uppercase tracking-wider bg-black/70 backdrop-blur-sm whitespace-nowrap truncate min-w-0 leading-none"
                         style={{ color: RARITY_COLOR[c.rarity] ?? '#F7DE86' }}
                       >
                         {c.rarity}
                       </span>
                       {c.spinCost != null && (
-                        <span className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[9px] sm:text-[10px] font-bold bg-black/75 text-[var(--gold-ink)] tabular-nums whitespace-nowrap shrink-0 leading-none">
+                        <span className="px-2 sm:px-3 py-[var(--sp-0)] sm:py-1 rounded-full text-[length:var(--fs-2xs)] sm:text-[length:var(--fs-2xs)] font-bold bg-black/75 text-[var(--gold-ink)] tabular-nums whitespace-nowrap shrink-0 leading-none">
                           {c.spinCost} {c.spinCurrency === 'solars' ? 'Solars' : 'Gems'}
                         </span>
                       )}
                     </div>
 
-                    <div className="absolute inset-x-0 bottom-0 p-3.5 space-y-2.5">
+                    <div className="absolute inset-x-0 bottom-0 p-4 space-y-3">
                       <div>
                         <h3 className="text-base font-extrabold text-white leading-tight">
                           {c.name}
                         </h3>
-                        <p className="text-[11px] text-white/75 line-clamp-1">{c.ability}</p>
+                        <p className="text-[length:var(--fs-2xs)] text-white/75 line-clamp-1">{c.ability}</p>
                       </div>
                       <div className="flex items-center gap-2">
                         {(() => {
@@ -380,7 +344,7 @@ export function SeasonView({
                                 type="button"
                                 disabled={isSpinning || !canAfford1}
                                 onClick={() => requestSpin(c, 1)}
-                                className="btn-outline-gold flex-1 py-1.5 text-xs cursor-pointer"
+                                className="btn-outline-gold flex-1 py-2 text-xs cursor-pointer"
                               >
                                 {isSpinning ? '...' : !canAfford1 ? `Need ${unitCost}` : 'Spin 1×'}
                               </button>
@@ -388,7 +352,7 @@ export function SeasonView({
                                 type="button"
                                 disabled={isSpinning || !canAfford5}
                                 onClick={() => requestSpin(c, 5)}
-                                className="btn-gold flex-1 py-1.5 text-xs cursor-pointer"
+                                className="btn-gold flex-1 py-2 text-xs cursor-pointer"
                               >
                                 {isSpinning ? '...' : 'Spin 5×'}
                               </button>
@@ -405,8 +369,8 @@ export function SeasonView({
 
           {/* Phone-Aspect Portrait Grid */}
           <section aria-labelledby="season-cast-heading" className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="flex items-baseline gap-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-baseline gap-3">
                 <h2
                   id="season-cast-heading"
                   className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--muted)]"
@@ -427,7 +391,7 @@ export function SeasonView({
                   value={charSearch}
                   onChange={(e) => setCharSearch(e.target.value)}
                   placeholder="Search name, ability, rarity..."
-                  className="w-full px-3.5 py-2 rounded-full bg-[var(--card)] border border-[var(--border-soft)] text-xs text-[var(--ink)] placeholder:text-[var(--muted)]"
+                  className="w-full px-4 py-2 rounded-full bg-[var(--card)] border border-[var(--border-soft)] text-xs text-[var(--ink)] placeholder:text-[var(--muted)]"
                 />
               </div>
             </div>
@@ -441,7 +405,7 @@ export function SeasonView({
                   <button
                     type="button"
                     onClick={() => setCharSearch('')}
-                    className="btn-outline-gold px-4 py-1.5 text-xs cursor-pointer"
+                    className="btn-outline-gold px-4 py-2 text-xs cursor-pointer"
                   >
                     Clear search
                   </button>
@@ -501,15 +465,15 @@ export function SeasonView({
                         }}
                       />
 
-                      <div className="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 right-2.5 sm:right-3 flex items-center justify-between gap-1.5">
+                      <div className="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 right-2.5 sm:right-3 flex items-center justify-between gap-2">
                         <span
-                          className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider bg-black/70 backdrop-blur-sm whitespace-nowrap shrink-0 leading-none"
+                          className="px-2 sm:px-3 py-[var(--sp-0)] sm:py-1 rounded-full text-[length:var(--fs-2xs)] sm:text-[length:var(--fs-2xs)] font-extrabold uppercase tracking-wider bg-black/70 backdrop-blur-sm whitespace-nowrap shrink-0 leading-none"
                           style={{ color: RARITY_COLOR[c.rarity] ?? '#F7DE86' }}
                         >
                           {'★'.repeat(Math.max(1, Math.min(5, Math.floor(safeNumber(c.stars, 1)))))}
                         </span>
                         <span
-                          className={`px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[9px] sm:text-[10px] font-bold backdrop-blur-sm truncate max-w-[66%] whitespace-nowrap capitalize leading-none ${
+                          className={`px-2 sm:px-3 py-[var(--sp-0)] sm:py-1 rounded-full text-[length:var(--fs-2xs)] sm:text-[length:var(--fs-2xs)] font-bold backdrop-blur-sm truncate max-w-[66%] whitespace-nowrap capitalize leading-none ${
                             ownedByYou ? 'gold-fill' : 'bg-black/75 text-white/85'
                           }`}
                         >
@@ -517,9 +481,9 @@ export function SeasonView({
                         </span>
                       </div>
 
-                      <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-4 space-y-1">
+                      <div className="absolute inset-x-0 bottom-0 p-4 sm:p-4 space-y-1">
                         <div
-                          className="text-[10px] font-extrabold uppercase tracking-wider"
+                          className="text-[length:var(--fs-2xs)] font-extrabold uppercase tracking-wider"
                           style={{ color: RARITY_COLOR[c.rarity] ?? '#F7DE86' }}
                         >
                           {c.rarity}
@@ -527,7 +491,7 @@ export function SeasonView({
                         <h3 className="text-base sm:text-lg font-extrabold text-white leading-tight truncate">
                           {c.name}
                         </h3>
-                        <div className="text-[11px] text-white/75 truncate">{c.ability}</div>
+                        <div className="text-[length:var(--fs-2xs)] text-white/75 truncate">{c.ability}</div>
                       </div>
                     </button>
                   );
@@ -542,7 +506,7 @@ export function SeasonView({
             <section aria-label="Season story arcs" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               {season.arcs.map((arc, i) => (
                 <div key={arc} className="rounded-2xl bg-[var(--card)] border border-[var(--border-soft)] p-4">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--gold-ink)] tabular-nums">
+                  <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--gold-ink)] tabular-nums">
                     Arc 0{i + 1}
                   </div>
                   <div className="font-bold text-sm mt-1">{arc}</div>
@@ -569,11 +533,11 @@ export function SeasonView({
                 Loading season tiers...
               </p>
             ) : (
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {season.tiers.map((row) => (
                   <div
                     key={row.tier}
-                    className="rounded-2xl bg-[var(--card)] border border-[var(--border-soft)] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    className="rounded-2xl bg-[var(--card)] border border-[var(--border-soft)] px-4 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                   >
                     <div className="flex items-center gap-4 min-w-0">
                       <span
@@ -658,7 +622,7 @@ export function SeasonView({
                   <h3 className="text-2xl font-extrabold text-white mt-0.5">{selectedChar.name}</h3>
                 </div>
                 {isCharacterClaimed(selectedChar) && (
-                  <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-black/75 text-[var(--gold-ink)]">
+                  <span className="px-3 py-1 rounded-full text-[length:var(--fs-2xs)] font-bold bg-black/75 text-[var(--gold-ink)]">
                     {selectedChar.claimedBy ? `Claimed by ${selectedChar.claimedBy}` : 'Claimed'}
                   </span>
                 )}
@@ -683,7 +647,7 @@ export function SeasonView({
                 <p className="text-xs text-[var(--muted)]">Checking wielders...</p>
               ) : charDetail && charDetail.wielders.length > 0 ? (
                 <div className="space-y-2">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
+                  <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--muted)]">
                     {selectedChar.exclusive ? 'Claimed Wielder' : `Wielders (${charDetail.wielderCount})`}
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -697,11 +661,11 @@ export function SeasonView({
                         }}
                         className="inline-flex items-center gap-2 pr-3 pl-1 py-1 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] text-xs font-semibold text-[var(--ink)] cursor-pointer transition-colors"
                       >
-                        <span className="w-6 h-6 rounded-full overflow-hidden bg-[var(--gold-text)] flex items-center justify-center text-[10px] font-bold text-[var(--gold-ink)] shrink-0">
+                        <span className="w-6 h-6 rounded-full overflow-hidden bg-[var(--gold-text)] flex items-center justify-center text-[length:var(--fs-2xs)] font-bold text-[var(--gold-ink)] shrink-0">
                           <PlayerAvatarImg src={w.avatarUrl} name={w.name} />
                         </span>
                         <span className="truncate max-w-[120px]">{w.name}</span>
-                        <span className="text-[10px] text-[var(--muted)] tabular-nums">Lv {w.level}</span>
+                        <span className="text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums">Lv {w.level}</span>
                       </button>
                     ))}
                   </div>
@@ -721,7 +685,7 @@ export function SeasonView({
                   </div>
                   <div className="mt-0.5">{spinResult.message}</div>
                   {spinResult.rewardLabel && (
-                    <div className="mt-0.5 text-[11px] font-bold text-[var(--gold1)]">
+                    <div className="mt-0.5 text-[length:var(--fs-2xs)] font-bold text-[var(--gold1)]">
                       Reward: {spinResult.rewardLabel}
                     </div>
                   )}
@@ -737,9 +701,9 @@ export function SeasonView({
                   const canAfford1 = !state.signedIn || currentBalance >= unitCost;
                   const canAfford5 = !state.signedIn || currentBalance >= unitCost * 5;
                   return (
-                    <div className="space-y-2.5 pt-1">
+                    <div className="space-y-3 pt-1">
                       {state.signedIn && (
-                        <div className="rounded-xl bg-white/[0.04] border border-white/[0.08] px-3 py-2 flex items-center justify-between text-[11px] tabular-nums">
+                        <div className="rounded-xl bg-white/[0.04] border border-white/[0.08] px-3 py-2 flex items-center justify-between text-[length:var(--fs-2xs)] tabular-nums">
                           <span className="text-[var(--muted)]">
                             Balance: <strong className="text-[var(--ink)]">{currentBalance.toLocaleString('en-US')} {currencyLabel}</strong>
                           </span>
@@ -748,12 +712,12 @@ export function SeasonView({
                           </span>
                         </div>
                       )}
-                      <div className="flex gap-2.5">
+                      <div className="flex gap-3">
                         <button
                           type="button"
                           disabled={spinningIds.has(selectedChar.id) || (state.signedIn && !canAfford1)}
                           onClick={() => requestSpin(selectedChar, 1)}
-                          className="btn-outline-gold flex-1 py-2.5 text-xs font-extrabold cursor-pointer"
+                          className="btn-outline-gold flex-1 py-3 text-xs font-extrabold cursor-pointer"
                         >
                           {state.signedIn
                             ? spinningIds.has(selectedChar.id)
@@ -768,7 +732,7 @@ export function SeasonView({
                             type="button"
                             disabled={spinningIds.has(selectedChar.id) || !canAfford5}
                             onClick={() => requestSpin(selectedChar, 5)}
-                            className="btn-gold flex-1 py-2.5 text-xs font-extrabold cursor-pointer"
+                            className="btn-gold flex-1 py-3 text-xs font-extrabold cursor-pointer"
                           >
                             {spinningIds.has(selectedChar.id)
                               ? '...'
@@ -780,11 +744,11 @@ export function SeasonView({
                   );
                 })()
               ) : (
-                <div className="flex gap-2.5 pt-1">
+                <div className="flex gap-3 pt-1">
                   <button
                     type="button"
                     onClick={() => openCharacterModal(null)}
-                    className="btn-outline-gold flex-1 py-2.5 text-sm cursor-pointer"
+                    className="btn-outline-gold flex-1 py-3 text-sm cursor-pointer"
                   >
                     {selectedChar.owned || state.ownedCharacters.includes(selectedChar.id)
                       ? 'Owned'
@@ -826,7 +790,7 @@ export function SeasonView({
 
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
+                  <div className="text-[length:var(--fs-2xs)] font-extrabold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
                     Banner Spin Odds &amp; Confirmation
                   </div>
                   <h3 className="text-lg font-extrabold mt-0.5">
@@ -843,7 +807,7 @@ export function SeasonView({
                 </button>
               </div>
 
-              <div className="rounded-2xl bg-[var(--surface)] border border-[var(--border-soft)] p-3.5 space-y-2 text-xs tabular-nums">
+              <div className="rounded-2xl bg-[var(--surface)] border border-[var(--border-soft)] p-4 space-y-2 text-xs tabular-nums">
                 <div className="flex items-center justify-between">
                   <span className="text-[var(--muted)]">Pull Cost</span>
                   <span className="font-extrabold text-[var(--gold-ink)]">
@@ -856,7 +820,7 @@ export function SeasonView({
                     {summary.currentBalance.toLocaleString('en-US')} {summary.currencyLabel}
                   </span>
                 </div>
-                <div className="flex items-center justify-between pt-1.5 border-t border-white/[0.06]">
+                <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
                   <span className="text-[var(--muted)]">Balance After Pull</span>
                   <span
                     className={`font-extrabold ${
@@ -876,18 +840,18 @@ export function SeasonView({
                 )}
               </div>
 
-              <div className="rounded-2xl bg-[var(--panel)] border border-[var(--gold2)]/25 px-3.5 py-2.5 text-xs text-[var(--muted)] leading-relaxed">
+              <div className="rounded-2xl bg-[var(--panel)] border border-[var(--gold2)]/25 px-4 py-3 text-xs text-[var(--muted)] leading-relaxed">
                 <strong className="text-[var(--gold-ink)] capitalize">{char.rarity} Banner Odds:</strong>{' '}
                 {char.exclusive
                   ? 'Limited exclusive slot — winning locks the hero directly to your roster and grants bonus Pass XP on non-jackpot pulls.'
                   : 'Every pull rolls for the featured hero or grants Solar/Pass XP consolation rewards on near-misses.'}
               </div>
 
-              <div className="flex gap-2.5">
+              <div className="flex gap-3">
                 <button
                   type="button"
                   onClick={() => setPendingSpinConfirm(null)}
-                  className="btn-outline-gold flex-1 py-2.5 text-xs font-bold cursor-pointer"
+                  className="btn-outline-gold flex-1 py-3 text-xs font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -895,7 +859,7 @@ export function SeasonView({
                   type="button"
                   disabled={!summary.canAfford || isSpinning}
                   onClick={() => void executeConfirmedSpin(char, count)}
-                  className="btn-gold flex-1 py-2.5 text-xs font-extrabold cursor-pointer"
+                  className="btn-gold flex-1 py-3 text-xs font-extrabold cursor-pointer"
                 >
                   {isSpinning
                     ? 'Spinning...'

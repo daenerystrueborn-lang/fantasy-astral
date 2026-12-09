@@ -71,6 +71,7 @@
   --r-md: 8px;
   --r-lg: 10px;
   --r-xl: 12px;
+  --sp-0: 2px;
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -78,11 +79,11 @@
   --sp-5: 20px;
   --sp-6: 24px;
   --sp-8: 32px;
-  --fs-2xs: 10px;
-  --fs-xs: 11.5px;
-  --fs-sm: 12.8px;
-  --fs-md: 13.5px;
-  --fs-lg: 15px;
+  --fs-2xs: 11px; /* minimum size anywhere in the app */
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
   --fs-xl: 20px;
   --header-h: 60px;
   --page: 1420px;
@@ -790,26 +791,26 @@ input.gold-range::-webkit-slider-thumb {
 
 /* ────────────────────── GOLD UI PACK: PROFILE CARD & ENGRAVED CANVAS ────── */
 .gold-pf {
-  --pbg: #000000;
+  --pf-bg: #000000;
   --bn1: #4a3510;
   --bn2: #000000;
   --box: #151310;
   --txt: #f4f4f6;
-  --mut: #9a9283;
-  --ac: #e5b94a;
+  --pf-muted: #9a9283;
+  --pf-accent: #e5b94a;
   --n1: #f7de86;
   --n2: #b3821c;
   --g: #e5b94a;
   border-radius: 22px;
   overflow: hidden;
-  background: var(--pbg);
+  background: var(--pf-bg);
   color: var(--txt);
-  border: 1px solid color-mix(in srgb, var(--ac) 32%, #000);
+  border: 1px solid color-mix(in srgb, var(--pf-accent) 32%, #000);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
 }
 
 .gold-pf.gold-pf-engraved {
-  --pbg: var(--bg);
+  --pf-bg: var(--bg);
   border-radius: 0;
   border: 0;
   box-shadow: none;
@@ -817,91 +818,91 @@ input.gold-range::-webkit-slider-thumb {
 }
 
 .gold-pf[data-th="sepia"] {
-  --pbg: #3a2f2a;
+  --pf-bg: #3a2f2a;
   --bn1: #8a7060;
   --bn2: #2e2420;
   --box: #2c2420;
   --txt: #f2e6d8;
-  --mut: #c2b19d;
-  --ac: #e8d2b8;
+  --pf-muted: #c2b19d;
+  --pf-accent: #e8d2b8;
   --n1: #fff3e0;
   --n2: #d8b99a;
   --g: #e8d2b8;
 }
 
 .gold-pf[data-th="violet"] {
-  --pbg: #120d1f;
+  --pf-bg: #120d1f;
   --bn1: #5b2bd6;
   --bn2: #120d1f;
   --box: #1b1530;
   --txt: #efe9ff;
-  --mut: #a79dc9;
-  --ac: #b084ff;
+  --pf-muted: #a79dc9;
+  --pf-accent: #b084ff;
   --n1: #e6d4ff;
   --n2: #9b5cff;
   --g: #b084ff;
 }
 
 .gold-pf[data-th="ocean"] {
-  --pbg: #0a1620;
+  --pf-bg: #0a1620;
   --bn1: #0f6a8a;
   --bn2: #0a1620;
   --box: #10212d;
   --txt: #e6f2f7;
-  --mut: #8fb0bd;
-  --ac: #5bb6d2;
+  --pf-muted: #8fb0bd;
+  --pf-accent: #5bb6d2;
   --n1: #d2f4ff;
   --n2: #4aa3c4;
   --g: #5bb6d2;
 }
 
 .gold-pf[data-th="rose"] {
-  --pbg: #1c0d14;
+  --pf-bg: #1c0d14;
   --bn1: #a32456;
   --bn2: #1c0d14;
   --box: #2a1520;
   --txt: #ffe9f1;
-  --mut: #c79aae;
-  --ac: #ff6fa5;
+  --pf-muted: #c79aae;
+  --pf-accent: #ff6fa5;
   --n1: #ffd0e4;
   --n2: #ff6fa5;
   --g: #ff6fa5;
 }
 
 .gold-pf[data-th="crimson"] {
-  --pbg: #140608;
+  --pf-bg: #140608;
   --bn1: #8c0f22;
   --bn2: #140608;
   --box: #240a0e;
   --txt: #ffecee;
-  --mut: #d199a1;
-  --ac: #ef3349;
+  --pf-muted: #d199a1;
+  --pf-accent: #ef3349;
   --n1: #ffc4cb;
   --n2: #ef3349;
   --g: #ef3349;
 }
 
 .gold-pf[data-th="emerald"] {
-  --pbg: #06130e;
+  --pf-bg: #06130e;
   --bn1: #0d7548;
   --bn2: #06130e;
   --box: #0c2219;
   --txt: #e8fbf2;
-  --mut: #8bc2a9;
-  --ac: #27d98a;
+  --pf-muted: #8bc2a9;
+  --pf-accent: #27d98a;
   --n1: #c2ffe4;
   --n2: #27d98a;
   --g: #27d98a;
 }
 
 .gold-pf[data-th="amber"] {
-  --pbg: #140a04;
+  --pf-bg: #140a04;
   --bn1: #9a3e08;
   --bn2: #140a04;
   --box: #261409;
   --txt: #fff2e6;
-  --mut: #cca588;
-  --ac: #ff8a2a;
+  --pf-muted: #cca588;
+  --pf-accent: #ff8a2a;
   --n1: #ffe0ba;
   --n2: #ff8a2a;
   --g: #ff8a2a;
@@ -915,7 +916,7 @@ input.gold-range::-webkit-slider-thumb {
 .gold-pf.gold-pf-engraved[data-th="emerald"],
 .gold-pf.gold-pf-engraved[data-th="amber"],
 .gold-pf.gold-pf-engraved[data-th="gold"] {
-  --pbg: var(--bg);
+  --pf-bg: var(--bg);
 }
 
 .gold-pf-bn {
@@ -924,7 +925,7 @@ input.gold-range::-webkit-slider-thumb {
   overflow: hidden;
   background:
     repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 14px),
-    radial-gradient(circle at 80% 20%, color-mix(in srgb, var(--ac) 45%, transparent), transparent 48%),
+    radial-gradient(circle at 80% 20%, color-mix(in srgb, var(--pf-accent) 45%, transparent), transparent 48%),
     linear-gradient(135deg, var(--bn1), var(--bn2));
 }
 
@@ -959,12 +960,12 @@ input.gold-range::-webkit-slider-thumb {
   width: 94px;
   height: 94px;
   border-radius: 50%;
-  border: 5px solid var(--pbg);
+  border: 5px solid var(--pf-bg);
   display: grid;
   place-items: center;
   font: 800 34px "Archivo", "Plus Jakarta Sans", sans-serif;
   color: #000000;
-  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.65), var(--ac) 50%, #000000 150%);
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.65), var(--pf-accent) 50%, #000000 150%);
 }
 
 .gold-pf-av .pf-deco {
@@ -977,8 +978,8 @@ input.gold-range::-webkit-slider-thumb {
   display: grid;
   place-items: center;
   color: #150e00;
-  background: radial-gradient(circle at 30% 25%, #fff, var(--ac) 70%);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--ac) 60%, transparent);
+  background: radial-gradient(circle at 30% 25%, #fff, var(--pf-accent) 70%);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--pf-accent) 60%, transparent);
 }
 
 .gold-pf-av .pf-stt {
@@ -989,8 +990,8 @@ input.gold-range::-webkit-slider-thumb {
   height: 28px;
   padding: 0 6px;
   border-radius: 999px;
-  border: 3px solid var(--pbg);
-  background: var(--ac);
+  border: 3px solid var(--pf-bg);
+  background: var(--pf-accent);
   display: grid;
   place-items: center;
   font: 800 11px "Plus Jakarta Sans", sans-serif;
@@ -1005,8 +1006,8 @@ input.gold-range::-webkit-slider-thumb {
   font-size: 13px;
   line-height: 1.35;
   border-radius: 18px 18px 18px 4px;
-  background: color-mix(in srgb, var(--pbg) 72%, #000);
-  border: 1px solid color-mix(in srgb, var(--ac) 28%, transparent);
+  background: color-mix(in srgb, var(--pf-bg) 72%, #000);
+  border: 1px solid color-mix(in srgb, var(--pf-accent) 28%, transparent);
   color: var(--txt);
 }
 
@@ -1019,16 +1020,16 @@ input.gold-range::-webkit-slider-thumb {
   padding: 14px 16px;
   border-radius: 16px;
   background: var(--box);
-  border: 1px solid color-mix(in srgb, var(--ac) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pf-accent) 20%, transparent);
 }
 
 .gold-pf.gold-pf-engraved .gold-pf-box:not(.box-chamfer) {
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--ac) 8%, transparent) 0%,
+    color-mix(in srgb, var(--pf-accent) 8%, transparent) 0%,
     color-mix(in srgb, var(--box) 48%, transparent) 100%
   );
-  border: 1px solid color-mix(in srgb, var(--ac) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pf-accent) 16%, transparent);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.04),
     inset 0 -1px 0 rgba(0, 0, 0, 0.42);
@@ -1037,7 +1038,7 @@ input.gold-range::-webkit-slider-thumb {
 .gold-pf-box.box-chamfer {
   border: 0;
   border-radius: 0;
-  background: linear-gradient(135deg, var(--ac), color-mix(in srgb, var(--ac) 45%, #000));
+  background: linear-gradient(135deg, var(--pf-accent), color-mix(in srgb, var(--pf-accent) 45%, #000));
   padding: 16px;
   clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
   position: relative;
@@ -1057,29 +1058,29 @@ input.gold-range::-webkit-slider-thumb {
 
 .gold-pf-box.box-arch {
   border-radius: 28px 28px 14px 14px;
-  border-color: color-mix(in srgb, var(--ac) 35%, transparent);
+  border-color: color-mix(in srgb, var(--pf-accent) 35%, transparent);
 }
 
 .gold-pf-box.box-squircle {
   border-radius: 28px;
-  box-shadow: 0 0 24px color-mix(in srgb, var(--ac) 14%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--ac) 22%, transparent);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--pf-accent) 14%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--pf-accent) 22%, transparent);
 }
 
 .gold-pf-box.box-frame {
   border-radius: 4px;
-  border: 1px solid var(--ac);
-  box-shadow: 0 0 0 4px var(--pbg), 0 0 0 5px color-mix(in srgb, var(--ac) 45%, transparent);
+  border: 1px solid var(--pf-accent);
+  box-shadow: 0 0 0 4px var(--pf-bg), 0 0 0 5px color-mix(in srgb, var(--pf-accent) 45%, transparent);
 }
 
 .gold-pf-box.box-accent {
   border-radius: 8px;
-  border-left: 4px solid var(--ac);
+  border-left: 4px solid var(--pf-accent);
 }
 
 .gold-pf-box.box-ticket {
   border-radius: 14px;
   border-style: dashed;
-  border-color: color-mix(in srgb, var(--ac) 42%, transparent);
+  border-color: color-mix(in srgb, var(--pf-accent) 42%, transparent);
 }
 
 /* ────────────────────── GOLD UI PACK: PRICING CARDS ──────────────────────── */
@@ -1418,3 +1419,14 @@ html[data-keyboard-open="true"] .chat-composer-bar {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+
+/* ===== Shared page layout (page-head / section / section-head / row-split) ===== */
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-6) 0 var(--sp-4); }
+.page-title { font-size: var(--fs-xl); font-weight: 650; color: var(--ink); letter-spacing: -0.01em; }
+.page-sub { margin-top: var(--sp-1); font-size: var(--fs-sm); color: var(--muted); }
+.section { padding: var(--sp-4) 0; }
+.section-head { margin-bottom: var(--sp-3); }
+.section-title { font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+.row-split { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.row-split-end { display: flex; align-items: center; gap: var(--sp-2); flex-shrink: 0; }

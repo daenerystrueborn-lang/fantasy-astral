@@ -29,6 +29,9 @@ import {
   PlayerAvatarImg,
   ShopItemArtwork,
 } from './Icons';
+import { GuildCard, formatStatEntries } from './guilds/GuildCard';
+import { useGuildPostForm } from '../hooks/useGuildPostForm';
+import { useGuildDetailState } from '../hooks/useGuildDetailState';
 
 interface GuildsViewProps {
   state: PlayerState;
@@ -47,117 +50,6 @@ interface GuildsViewProps {
 type GuildMainMode = 'all' | 'mine';
 type GuildDetailTab = 'members' | 'board' | 'shop' | 'chat';
 
-function formatStatEntries(bonuses: Record<string, number> | null | undefined): [string, number][] {
-  if (!bonuses) return [];
-  return Object.entries(bonuses).filter(([, val]) => Number(val) !== 0);
-}
-
-function GuildCard({
-  guild,
-  onSelect,
-}: {
-  guild: GuildSummary;
-  onSelect: (guildId: string) => void;
-}) {
-  const bannerFallback = guild.images.banner || guild.image;
-
-  return (
-    <button
-      type="button"
-      onClick={() => onSelect(guild.id)}
-      className="group text-left rounded-3xl overflow-hidden bg-[var(--card)] border border-[var(--border-soft)] hover:border-[var(--gold2)]/50 transition-all hover:-translate-y-0.5 cursor-pointer flex flex-col"
-    >
-      {/* Square cover artwork */}
-      <div className="relative aspect-square w-full overflow-hidden bg-[#000000]">
-        <GuildBannerImg
-          src={guild.image}
-          fallbackSrc={guild.images.banner}
-          alt={guild.name}
-          emoji={guild.emoji}
-          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-        />
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0%, transparent 38%, rgba(0, 0, 0, 0.92) 100%)',
-          }}
-        />
-
-        <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-          <span className="px-2.5 py-1 rounded-full bg-black/75 text-[var(--gold-ink)] text-[11px] font-extrabold tabular-nums border border-white/10">
-            Rank #{guild.rank}
-          </span>
-          {guild.tier?.name && (
-            <span className="text-[11px] font-bold text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
-              {guild.tier.name}
-            </span>
-          )}
-        </div>
-
-        <div className="absolute bottom-3 left-3 right-3 flex items-end gap-3">
-          <span
-            className="w-11 h-11 rounded-full p-[1.5px] shrink-0"
-            style={{ background: 'var(--gold-grad)' }}
-          >
-            <span className="w-full h-full rounded-full overflow-hidden bg-[#0a0a0a] text-[var(--gold-ink)] flex items-center justify-center">
-              <GuildAvatarImg
-                pfpUrl={guild.images.pfp}
-                bannerUrl={bannerFallback}
-                emoji={guild.emoji}
-                name={guild.name}
-                className="w-full h-full rounded-full object-cover"
-              />
-            </span>
-          </span>
-
-          <div className="min-w-0 flex-1">
-            <h2 className="text-base sm:text-lg font-extrabold text-white truncate drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
-              {guild.emoji ? `${guild.emoji} ` : ''}
-              {guild.name}
-            </h2>
-            <div className="text-[11px] text-white/80 truncate tabular-nums">
-              {guild.leader?.name ? `Leader: ${guild.leader.name}` : 'Guild Hall'}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Guild Stats */}
-      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3">
-        <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
-          <div className="rounded-2xl bg-[var(--surface)] py-2 px-1.5">
-            <div className="text-[10px] font-semibold text-[var(--muted)]">Power</div>
-            <div className="text-xs sm:text-sm font-extrabold text-[var(--gold-ink)] mt-0.5 truncate">
-              {guild.power.toLocaleString('en-US')}
-            </div>
-          </div>
-          <div className="rounded-2xl bg-[var(--surface)] py-2 px-1.5">
-            <div className="text-[10px] font-semibold text-[var(--muted)]">Members</div>
-            <div className="text-xs sm:text-sm font-extrabold mt-0.5">{guild.memberCount}</div>
-          </div>
-          <div className="rounded-2xl bg-[var(--surface)] py-2 px-1.5">
-            <div className="text-[10px] font-semibold text-[var(--muted)]">Treasury</div>
-            <div className="text-xs sm:text-sm font-extrabold mt-0.5 truncate">
-              {guild.treasury >= 1_000_000
-                ? `${(guild.treasury / 1_000_000).toFixed(1)}M`
-                : guild.treasury.toLocaleString('en-US')}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-2 text-xs pt-2 border-t border-[var(--border-soft)] tabular-nums">
-          <span className="text-[var(--muted)] truncate">
-            {guild.nextTier
-              ? `${guild.nextTier.toGo.toLocaleString('en-US')} to ${guild.nextTier.name}`
-              : 'Max Tier Reached'}
-          </span>
-          <span className="font-bold text-[var(--gold-ink)] shrink-0">View Hall →</span>
-        </div>
-      </div>
-    </button>
-  );
-}
 
 export function GuildsView({
   state,
@@ -185,31 +77,11 @@ export function GuildsView({
 
   const [selectedGuildId, setSelectedGuildId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<GuildDetailTab>(initialGuildTab ?? 'members');
-  const [guildDetail, setGuildDetail] = useState<GuildDetail | null>(null);
-  const [guildBoard, setGuildBoard] = useState<GuildBoardData | null>(null);
-  const [guildShop, setGuildShop] = useState<GuildShopData | null>(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
-  const [loadingBoard, setLoadingBoard] = useState(false);
-  const [loadingShop, setLoadingShop] = useState(false);
-  const [detailError, setDetailError] = useState<string | null>(null);
-  const [boardError, setBoardError] = useState<string | null>(null);
-  const [shopError, setShopError] = useState<string | null>(null);
-  const [boardRetryTick, setBoardRetryTick] = useState(0);
-  const [shopRetryTick, setShopRetryTick] = useState(0);
-  const [selectedShopItem, setSelectedShopItem] = useState<GuildShopItem | null>(null);
+  const { guildDetail, setGuildDetail, guildBoard, setGuildBoard, guildShop, setGuildShop, loadingDetail, setLoadingDetail, loadingBoard, setLoadingBoard, loadingShop, setLoadingShop, detailError, setDetailError, boardError, setBoardError, shopError, setShopError, boardRetryTick, setBoardRetryTick, shopRetryTick, setShopRetryTick, selectedShopItem, setSelectedShopItem } = useGuildDetailState();
 
-  const [leaderPosts, setLeaderPosts] = useState<GuildBoardPost[]>([]);
-  const [loadingLeaderPosts, setLoadingLeaderPosts] = useState(false);
-  const [postFormOpen, setPostFormOpen] = useState(false);
-  const [postCategory, setPostCategory] = useState<'announcement' | 'raid' | 'event'>('announcement');
-  const [postTitle, setPostTitle] = useState('');
-  const [postCaption, setPostCaption] = useState('');
-  const [postImageUrl, setPostImageUrl] = useState('');
-  const [postImageDataUrl, setPostImageDataUrl] = useState('');
-  const [postingNotice, setPostingNotice] = useState(false);
-  const [deletingPostIds, setDeletingPostIds] = useState<Set<string>>(() => new Set());
 
   const shopDialogRef = useRef<HTMLDialogElement>(null);
+  const { postFormOpen, setPostFormOpen, postCategory, setPostCategory, postTitle, setPostTitle, postCaption, setPostCaption, postImageUrl, setPostImageUrl, postImageDataUrl, setPostImageDataUrl, postingNotice, setPostingNotice, deletingPostIds, setDeletingPostIds, leaderPosts, setLeaderPosts, loadingLeaderPosts, setLoadingLeaderPosts } = useGuildPostForm();
   const detailSeqRef = useRef(0);
   const boardFetchKeyRef = useRef('');
   const shopFetchKeyRef = useRef('');
@@ -228,7 +100,7 @@ export function GuildsView({
       const list = await fetchBotGuilds(apiBase);
       setGuilds(list);
     } catch (err) {
-      setListError(err instanceof Error ? err.message : 'Unable to load guilds.');
+      setListError(err instanceof Error ? err.message : 'Couldn’t load guilds. Check your connection and try again.');
     } finally {
       setLoadingList(false);
     }
@@ -252,7 +124,7 @@ export function GuildsView({
       const res = await fetchBotMyGuild(apiBase);
       setMyGuildData(res);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to load your guild.';
+      const msg = err instanceof Error ? err.message : 'Couldn’t load your guild. Check your connection and try again.';
       if (/sign in|auth|unauthorized|401/i.test(msg)) {
         setMyGuildNeedsAuth(true);
       } else {
@@ -300,7 +172,7 @@ export function GuildsView({
         }
       } catch (err) {
         if (seq !== detailSeqRef.current) return;
-        setDetailError(err instanceof Error ? err.message : 'Unable to load guild details.');
+        setDetailError(err instanceof Error ? err.message : 'Couldn’t load guild details. Check your connection and try again.');
       } finally {
         if (seq === detailSeqRef.current) {
           setLoadingDetail(false);
@@ -337,7 +209,7 @@ export function GuildsView({
         })
         .catch((err) => {
           if (active) {
-            setBoardError(err instanceof Error ? err.message : 'Unable to load noticeboard.');
+            setBoardError(err instanceof Error ? err.message : 'Couldn’t load noticeboard. Check your connection and try again.');
           }
         })
         .finally(() => {
@@ -367,7 +239,7 @@ export function GuildsView({
         })
         .catch((err) => {
           if (active) {
-            setShopError(err instanceof Error ? err.message : 'Unable to load guild shop.');
+            setShopError(err instanceof Error ? err.message : 'Couldn’t load guild shop. Check your connection and try again.');
           }
         })
         .finally(() => {
@@ -494,7 +366,7 @@ export function GuildsView({
         setPostFormOpen(false);
         onToast?.('Posted announcement to Guild Noticeboard.');
       } catch (err) {
-        onToast?.(err instanceof Error ? err.message : 'Unable to post guild notice.');
+        onToast?.(err instanceof Error ? err.message : 'Couldn’t post guild notice. Check your connection and try again.');
       } finally {
         setPostingNotice(false);
       }
@@ -508,7 +380,7 @@ export function GuildsView({
         setLeaderPosts((prev) => prev.filter((p) => p.id !== postId));
         onToast?.('Notice removed.');
       } catch (err) {
-        onToast?.(err instanceof Error ? err.message : 'Unable to remove notice.');
+        onToast?.(err instanceof Error ? err.message : 'Couldn’t remove notice. Check your connection and try again.');
       } finally {
         setDeletingPostIds((prev) => {
           const next = new Set(prev);
@@ -530,7 +402,7 @@ export function GuildsView({
                   setSelectedShopItem(null);
                   onSelectGuildChange?.(null);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-xs font-bold text-[var(--ink)] cursor-pointer transition-colors"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-xs font-bold text-[var(--ink)] cursor-pointer transition-colors"
               >
                 <GoldIcon name="back" className="w-4 h-4 text-[var(--gold-ink)]" />
                 All Guilds
@@ -548,7 +420,7 @@ export function GuildsView({
                 setSelectedShopItem(null);
                 onSelectGuildChange?.(null);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-xs font-bold text-[var(--ink)] cursor-pointer transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-xs font-bold text-[var(--ink)] cursor-pointer transition-colors"
             >
               <GoldIcon name="back" className="w-4 h-4 text-[var(--gold-ink)]" />
               All Guilds
@@ -591,12 +463,12 @@ export function GuildsView({
                       setSelectedShopItem(null);
                       onSelectGuildChange?.(null);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 backdrop-blur-md border border-white/12 text-xs font-semibold text-white cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-black/60 hover:bg-black/80 backdrop-blur-md border border-white/12 text-xs font-semibold text-white cursor-pointer transition-colors"
                   >
                     <GoldIcon name="back" className="w-3.5 h-3.5 text-[var(--gold1)]" />
                     All Guilds
                   </button>
-                  <span className="text-[11px] font-semibold text-white/75 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                  <span className="text-[length:var(--fs-2xs)] font-semibold text-white/75 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
                     Guild Hall · Read-Only
                   </span>
                 </div>
@@ -619,8 +491,8 @@ export function GuildsView({
                     </div>
                   </div>
 
-                  <div className="min-w-0 space-y-1 pb-0.5">
-                    <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--gold1)] tabular-nums">
+                  <div className="min-w-0 space-y-1 pb-[var(--sp-0)]">
+                    <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--gold1)] tabular-nums">
                       {displayRank > 0 ? `Rank #${displayRank}` : 'Guild Hall'}
                       {activeGuild.tier?.name ? ` · ${activeGuild.tier.name}` : ''}
                       {isMyGuild ? ' · Your Guild' : ''}
@@ -639,17 +511,17 @@ export function GuildsView({
 
                 <div className="flex flex-wrap items-center gap-5 text-xs sm:text-sm text-white/90 tabular-nums">
                   <div>
-                    <div className="text-[10px] uppercase tracking-wider text-white/60">Power</div>
+                    <div className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-white/60">Power</div>
                     <div className="font-extrabold text-[var(--gold1)]">
                       {activeGuild.power.toLocaleString('en-US')}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase tracking-wider text-white/60">Members</div>
+                    <div className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-white/60">Members</div>
                     <div className="font-extrabold">{activeGuild.memberCount}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase tracking-wider text-white/60">Treasury</div>
+                    <div className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-white/60">Treasury</div>
                     <div className="font-extrabold text-[var(--gold1)]">
                       {activeGuild.treasury.toLocaleString('en-US')}
                     </div>
@@ -670,7 +542,7 @@ export function GuildsView({
 
                 {activeGuild.oath && (
                   <div className="rounded-2xl bg-[var(--surface)] border border-[var(--border-soft)] px-4 py-3">
-                    <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
+                    <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
                       Guild Oath
                     </div>
                     <p className="text-xs sm:text-sm text-[var(--muted)] mt-1 italic">
@@ -681,7 +553,7 @@ export function GuildsView({
 
                 {activeGuild.motd?.text && (
                   <div className="rounded-2xl bg-[var(--surface)] border border-[var(--gold2)]/30 px-4 py-3">
-                    <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
+                    <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
                       Message of the Day
                     </div>
                     <p className="text-xs sm:text-sm text-[var(--ink)] mt-1">
@@ -694,7 +566,7 @@ export function GuildsView({
               <div className="rounded-3xl bg-[var(--card)] border border-[var(--border-soft)] p-5 sm:p-6 flex flex-col justify-between gap-4">
                 <div className="space-y-3">
                   <div>
-                    <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
+                    <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
                       {activeGuild.tier?.name ?? 'Guild Hall'} Perks
                     </div>
                     {activeGuild.tier?.blurb && (
@@ -704,18 +576,18 @@ export function GuildsView({
 
                   {activeGuild.perks && (
                     <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
-                      <div className="rounded-2xl bg-[var(--surface)] py-2.5 px-2">
-                        <div className="text-[10px] text-[var(--muted)]">Spoils</div>
+                      <div className="rounded-2xl bg-[var(--surface)] py-3 px-2">
+                        <div className="text-[length:var(--fs-2xs)] text-[var(--muted)]">Spoils</div>
                         <div className="text-sm font-extrabold text-[var(--gold-ink)]">
                           +{activeGuild.perks.spoilsPct}%
                         </div>
                       </div>
-                      <div className="rounded-2xl bg-[var(--surface)] py-2.5 px-2">
-                        <div className="text-[10px] text-[var(--muted)]">Duel Slots</div>
+                      <div className="rounded-2xl bg-[var(--surface)] py-3 px-2">
+                        <div className="text-[length:var(--fs-2xs)] text-[var(--muted)]">Duel Slots</div>
                         <div className="text-sm font-extrabold">{activeGuild.perks.duelSlots}</div>
                       </div>
-                      <div className="rounded-2xl bg-[var(--surface)] py-2.5 px-2">
-                        <div className="text-[10px] text-[var(--muted)]">Rest Bonus</div>
+                      <div className="rounded-2xl bg-[var(--surface)] py-3 px-2">
+                        <div className="text-[length:var(--fs-2xs)] text-[var(--muted)]">Rest Bonus</div>
                         <div className="text-sm font-extrabold text-[var(--ok)]">
                           +{activeGuild.perks.restPct}%
                         </div>
@@ -763,7 +635,7 @@ export function GuildsView({
                 ))}
               </div>
 
-              <span className="text-[11px] text-[var(--muted)]">
+              <span className="text-[length:var(--fs-2xs)] text-[var(--muted)]">
                 Join, donate, buy gear, or turn in jobs via the WhatsApp bot.
               </span>
             </div>
@@ -786,7 +658,7 @@ export function GuildsView({
                     {guildDetail.members.map((member, idx) => (
                       <div
                         key={member.id || `${member.name}_${idx}`}
-                        className="rounded-2xl bg-[var(--card)] border border-[var(--border-soft)] px-4 py-3.5 flex items-center gap-3.5"
+                        className="rounded-2xl bg-[var(--card)] border border-[var(--border-soft)] px-4 py-4 flex items-center gap-4"
                       >
                         <div
                           className="w-11 h-11 rounded-full overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#000000] shrink-0 border border-[var(--gold2)]/40"
@@ -805,7 +677,7 @@ export function GuildsView({
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 min-w-0">
                             <span className="font-bold text-sm truncate">{member.name}</span>
-                            <span className="text-[11px] text-[var(--gold-ink)] font-semibold shrink-0 tabular-nums">
+                            <span className="text-[length:var(--fs-2xs)] text-[var(--gold-ink)] font-semibold shrink-0 tabular-nums">
                               Lv {member.level}
                             </span>
                           </div>
@@ -815,11 +687,11 @@ export function GuildsView({
                           </div>
                         </div>
 
-                        <div className="text-right tabular-nums shrink-0 space-y-0.5">
+                        <div className="text-right tabular-nums shrink-0 space-y-[var(--sp-0)]">
                           <div className="text-xs sm:text-sm font-extrabold text-[var(--gold-ink)]">
                             {member.score.toLocaleString('en-US')} pts
                           </div>
-                          <div className="text-[11px] text-[var(--muted)]">
+                          <div className="text-[length:var(--fs-2xs)] text-[var(--muted)]">
                             {member.floors.toLocaleString('en-US')} fl · {member.donated.toLocaleString('en-US')} donated
                           </div>
                         </div>
@@ -837,7 +709,7 @@ export function GuildsView({
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
+                      <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
                         Leader Dispatches
                       </div>
                       <h3 className="text-base sm:text-lg font-extrabold text-white">
@@ -849,7 +721,7 @@ export function GuildsView({
                       <button
                         type="button"
                         onClick={() => setPostFormOpen((v) => !v)}
-                        className="btn-gold px-4 py-2 text-xs cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                        className="btn-gold px-4 py-2 text-xs cursor-pointer inline-flex items-center gap-2 whitespace-nowrap"
                       >
                         <GoldIcon name="sparkle" className="w-3.5 h-3.5" />
                         {postFormOpen ? 'Cancel' : 'Post Leader Notice'}
@@ -868,7 +740,7 @@ export function GuildsView({
                             key={cat}
                             type="button"
                             onClick={() => setPostCategory(cat)}
-                            className={`px-3 py-1.5 rounded-full text-xs font-bold capitalize cursor-pointer transition-colors ${
+                            className={`px-3 py-2 rounded-full text-xs font-bold capitalize cursor-pointer transition-colors ${
                               postCategory === cat
                                 ? 'gold-fill'
                                 : 'bg-white/[0.05] text-white/65 hover:text-white'
@@ -887,7 +759,7 @@ export function GuildsView({
                           onChange={(e) => setPostTitle(e.target.value)}
                           placeholder="Announcement title (e.g. Gate Floor 80 Raid Tonight)"
                           aria-label="Notice title"
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-black/70 border border-white/[0.1] focus:border-[var(--gold1)]/60 focus:outline-none text-sm text-white placeholder:text-white/35"
+                          className="w-full px-4 py-3 rounded-xl bg-black/70 border border-white/[0.1] focus:border-[var(--gold1)]/60 focus:outline-none text-sm text-white placeholder:text-white/35"
                         />
                         <textarea
                           rows={3}
@@ -896,12 +768,12 @@ export function GuildsView({
                           onChange={(e) => setPostCaption(e.target.value)}
                           placeholder="Write briefing details, raid roles, schedule, or rules..."
                           aria-label="Notice caption"
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-black/70 border border-white/[0.1] focus:border-[var(--gold1)]/60 focus:outline-none text-sm text-white placeholder:text-white/35 resize-none"
+                          className="w-full px-4 py-3 rounded-xl bg-black/70 border border-white/[0.1] focus:border-[var(--gold1)]/60 focus:outline-none text-sm text-white placeholder:text-white/35 resize-none"
                         />
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <label className="btn-outline-gold px-3.5 py-2 text-xs cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <label className="btn-outline-gold px-4 py-2 text-xs cursor-pointer whitespace-nowrap inline-flex items-center gap-2">
                           <GoldIcon name="shield" className="w-3.5 h-3.5" />
                           Attach Image
                           <input
@@ -983,9 +855,9 @@ export function GuildsView({
                               />
                             </div>
                           )}
-                          <div className="p-5 space-y-2.5 flex-1">
+                          <div className="p-5 space-y-3 flex-1">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[var(--gold1)]">
+                              <span className="text-[length:var(--fs-2xs)] font-extrabold uppercase tracking-[0.14em] text-[var(--gold1)]">
                                 {post.category} · {new Date(post.createdAt).toLocaleDateString()}
                               </span>
                               {(isGuildLeader || (state.signedIn && state.uid === post.authorUid)) && (
@@ -993,7 +865,7 @@ export function GuildsView({
                                   type="button"
                                   disabled={deletingPostIds.has(post.id)}
                                   onClick={() => void handleDeleteLeaderNotice(post.id)}
-                                  className="text-[11px] font-semibold text-white/45 hover:text-[var(--bad)] cursor-pointer disabled:opacity-40"
+                                  className="text-[length:var(--fs-2xs)] font-semibold text-white/45 hover:text-[var(--bad)] cursor-pointer disabled:opacity-40"
                                 >
                                   {deletingPostIds.has(post.id) ? 'Removing...' : 'Delete'}
                                 </button>
@@ -1030,7 +902,7 @@ export function GuildsView({
                   <div className="rounded-3xl bg-[var(--card)] border border-[var(--gold2)]/50 p-5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
+                        <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
                           Your Active Guild Job
                         </div>
                         <h3 className="text-lg font-extrabold mt-0.5">
@@ -1050,7 +922,7 @@ export function GuildsView({
                     )}
                     {(myGuildData.board.activeJob.progressLabel ||
                       myGuildData.board.activeJob.goal != null) && (
-                      <div className="space-y-1.5 tabular-nums">
+                      <div className="space-y-2 tabular-nums">
                         <div className="flex items-center justify-between text-xs">
                           <span className="text-[var(--muted)]">
                             {myGuildData.board.activeJob.progressLabel || 'Progress'}
@@ -1123,7 +995,7 @@ export function GuildsView({
                         >
                           <div className="space-y-3">
                             <div>
-                              <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)] tabular-nums">
+                              <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)] tabular-nums">
                                 {slip.rankLabel}
                                 {slip.minLevel > 1 ? ` · Lv ${slip.minLevel}+` : ''}
                               </div>
@@ -1136,7 +1008,7 @@ export function GuildsView({
                             </div>
 
                             {slip.steps.length > 0 && (
-                              <ol className="space-y-1.5 text-xs text-[var(--ink)]/90">
+                              <ol className="space-y-2 text-xs text-[var(--ink)]/90">
                                 {slip.steps.map((step, sIdx) => (
                                   <li
                                     key={`${slip.id}_${step.index}_${sIdx}`}
@@ -1178,7 +1050,7 @@ export function GuildsView({
                 ) : shopError || !guildShop ? (
                   <div className="py-10 px-6 text-center rounded-3xl bg-[var(--card)] border border-[var(--border-soft)] space-y-3">
                     <p className="text-sm font-semibold text-[var(--bad)]">
-                      {shopError || 'Unable to load this guild shop right now.'}
+                      {shopError || 'Couldn’t load this guild shop right now. Check your connection and try again.'}
                     </p>
                     <button
                       type="button"
@@ -1211,7 +1083,7 @@ export function GuildsView({
                       />
                       <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 flex flex-wrap items-end justify-between gap-3">
                         <div>
-                          <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
+                          <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
                             Guild Armory Preview · {guildShop.items.length} items
                           </div>
                           <h2 className="text-xl sm:text-2xl font-extrabold text-white mt-0.5">
@@ -1253,7 +1125,7 @@ export function GuildsView({
                               }}
                             >
                               <div className="space-y-3 w-full">
-                                <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <div className="flex items-center justify-between gap-2 text-[length:var(--fs-2xs)]">
                                   <span className="font-semibold capitalize text-[var(--muted)]">
                                     {item.rarity}
                                     {item.slot ? ` · ${item.slot}` : ''}
@@ -1281,9 +1153,9 @@ export function GuildsView({
                                 </div>
                               </div>
 
-                              <div className="w-full space-y-2.5 pt-2 border-t border-[var(--border-soft)]">
+                              <div className="w-full space-y-3 pt-2 border-t border-[var(--border-soft)]">
                                 {bonuses.length > 0 && (
-                                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] tabular-nums">
+                                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[length:var(--fs-2xs)] tabular-nums">
                                     {bonuses.slice(0, 4).map(([statKey, val]) => (
                                       <span key={statKey} className="text-[var(--ink)]/85">
                                         <span className="uppercase text-[var(--muted)]">
@@ -1303,7 +1175,7 @@ export function GuildsView({
                                       {item.priceLabel}
                                     </div>
                                     {eligibilityNote && (
-                                      <div className="text-[10px] font-semibold text-[var(--bad)] truncate">
+                                      <div className="text-[length:var(--fs-2xs)] font-semibold text-[var(--bad)] truncate">
                                         {eligibilityNote}
                                       </div>
                                     )}
@@ -1387,8 +1259,8 @@ export function GuildsView({
               {formatStatEntries(selectedShopItem.statBonuses).length > 0 && (
                 <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 tabular-nums">
                   {formatStatEntries(selectedShopItem.statBonuses).map(([k, v]) => (
-                    <div key={k} className="rounded-xl bg-white/[0.04] py-2 px-2.5 text-center">
-                      <div className="text-[10px] uppercase text-[var(--muted)]">{k}</div>
+                    <div key={k} className="rounded-xl bg-white/[0.04] py-2 px-3 text-center">
+                      <div className="text-[length:var(--fs-2xs)] uppercase text-[var(--muted)]">{k}</div>
                       <div className="text-sm font-extrabold text-[var(--gold-ink)]">
                         {v > 0 ? `+${v}` : v}
                       </div>
@@ -1463,7 +1335,7 @@ export function GuildsView({
 
         <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <FadeUp immediate index={0} className="max-w-lg">
-            <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--gold1)] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[var(--gold1)] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
               Halls, Perks &amp; Noticeboard
             </span>
             <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.92)]">
@@ -1488,7 +1360,7 @@ export function GuildsView({
                 role="tab"
                 aria-selected={mode === 'all'}
                 onClick={() => setMode('all')}
-                className={`px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                   mode === 'all'
                     ? 'gold-fill'
                     : 'text-white/75 hover:text-white'
@@ -1504,7 +1376,7 @@ export function GuildsView({
                   setMode('mine');
                   if (state.signedIn) void loadMyGuild();
                 }}
-                className={`px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                   mode === 'mine'
                     ? 'gold-fill'
                     : 'text-white/75 hover:text-white'
@@ -1560,7 +1432,7 @@ export function GuildsView({
               <div className="w-14 h-14 mx-auto rounded-2xl bg-[var(--surface)] text-[var(--gold-ink)] flex items-center justify-center">
                 <GoldIcon name="castle" className="w-7 h-7" />
               </div>
-              <div className="space-y-1.5 max-w-md mx-auto">
+              <div className="space-y-2 max-w-md mx-auto">
                 <h2 className="text-xl font-extrabold">Sign in to view your guild</h2>
                 <p className="text-xs sm:text-sm text-[var(--muted)]">
                   Link your hunter session to inspect your guild role, leadership status, active job progress, and noticeboard. Public guild browsing does not require login.
@@ -1570,14 +1442,14 @@ export function GuildsView({
                 <button
                   type="button"
                   onClick={onRequireLogin}
-                  className="btn-gold px-5 py-2.5 text-xs cursor-pointer"
+                  className="btn-gold px-5 py-3 text-xs cursor-pointer"
                 >
                   Sign in
                 </button>
                 <button
                   type="button"
                   onClick={() => setMode('all')}
-                  className="btn-outline-gold px-5 py-2.5 text-xs cursor-pointer"
+                  className="btn-outline-gold px-5 py-3 text-xs cursor-pointer"
                 >
                   Browse All Guilds
                 </button>
@@ -1659,7 +1531,7 @@ export function GuildsView({
                         </div>
 
                         <div className="min-w-0 space-y-1">
-                          <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--gold1)] tabular-nums">
+                          <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--gold1)] tabular-nums">
                             Rank #{g.rank}
                             {g.tier?.name ? ` · ${g.tier.name}` : ''}
                             {me?.isLeader ? ' · Guild Leader' : ''}
@@ -1695,7 +1567,7 @@ export function GuildsView({
                     <div className="rounded-3xl bg-[var(--card)] border border-[var(--border-soft)] p-5 sm:p-6 space-y-4">
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
+                          <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
                             Your Standing
                           </div>
                           <h3 className="text-lg font-extrabold mt-0.5">
@@ -1715,21 +1587,21 @@ export function GuildsView({
                         )}
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2.5 text-center tabular-nums">
+                      <div className="grid grid-cols-3 gap-3 text-center tabular-nums">
                         <div className="rounded-2xl bg-[var(--surface)] py-3 px-2">
-                          <div className="text-[10px] text-[var(--muted)]">Merit Score</div>
+                          <div className="text-[length:var(--fs-2xs)] text-[var(--muted)]">Merit Score</div>
                           <div className="text-sm font-extrabold text-[var(--gold-ink)] mt-0.5">
                             {(me?.score ?? 0).toLocaleString('en-US')}
                           </div>
                         </div>
                         <div className="rounded-2xl bg-[var(--surface)] py-3 px-2">
-                          <div className="text-[10px] text-[var(--muted)]">Floors</div>
+                          <div className="text-[length:var(--fs-2xs)] text-[var(--muted)]">Floors</div>
                           <div className="text-sm font-extrabold mt-0.5">
                             {(me?.floors ?? 0).toLocaleString('en-US')}
                           </div>
                         </div>
                         <div className="rounded-2xl bg-[var(--surface)] py-3 px-2">
-                          <div className="text-[10px] text-[var(--muted)]">Donated</div>
+                          <div className="text-[length:var(--fs-2xs)] text-[var(--muted)]">Donated</div>
                           <div className="text-sm font-extrabold mt-0.5">
                             {(me?.donated ?? 0).toLocaleString('en-US')}
                           </div>
@@ -1740,7 +1612,7 @@ export function GuildsView({
                     <div className="rounded-3xl bg-[var(--card)] border border-[var(--border-soft)] p-5 sm:p-6 space-y-4">
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
+                          <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
                             Noticeboard Progress
                           </div>
                           <h3 className="text-lg font-extrabold mt-0.5">
@@ -1762,7 +1634,7 @@ export function GuildsView({
                             <p className="text-xs text-[var(--muted)]">{board.activeJob.summary}</p>
                           )}
                           {(board.activeJob.progressLabel || board.activeJob.goal != null) && (
-                            <div className="space-y-1.5 tabular-nums">
+                            <div className="space-y-2 tabular-nums">
                               <div className="flex items-center justify-between text-xs">
                                 <span className="text-[var(--muted)]">
                                   {board.activeJob.progressLabel || 'Current Progress'}

@@ -10,6 +10,7 @@ import {
 import type { PlayerState } from '../engine/gameRules';
 import { FadeUp } from './FadeUp';
 import { ELEMENT_META, GoldIcon, GoldSwirlCrest, PokemonArtwork } from './Icons';
+import { Tabs } from './ui/Tab';
 
 interface PokemonViewProps {
   state: PlayerState;
@@ -185,7 +186,7 @@ export function PokemonView({
 
         <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 flex flex-wrap items-end justify-between gap-4">
           <FadeUp immediate index={0}>
-            <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#FFAA6D]">
+            <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[#FFAA6D]">
               PokeAPI &amp; Sinnoh League
             </span>
             <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight mt-0.5">
@@ -197,34 +198,7 @@ export function PokemonView({
           </FadeUp>
 
           <FadeUp immediate index={1}>
-            <div
-              className="inline-flex p-1 rounded-xl bg-[var(--surface)]/90 backdrop-blur-md border border-[var(--border-soft)]"
-              role="tablist"
-              aria-label="Pokemon sections"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={subTab === 'dex'}
-                onClick={() => setSubTab('dex')}
-                className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  subTab === 'dex' ? 'gold-fill' : 'text-[var(--muted)] hover:text-[var(--ink)]'
-                }`}
-              >
-                Pokedex &amp; Starters
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={subTab === 'league'}
-                onClick={() => setSubTab('league')}
-                className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  subTab === 'league' ? 'gold-fill' : 'text-[var(--muted)] hover:text-[var(--ink)]'
-                }`}
-              >
-                Sinnoh League ({LEAGUE_MASTERS.length})
-              </button>
-            </div>
+            <Tabs variant="segmented" label="Pokemon sections" items={[{ id: 'dex', label: 'Pokedex & Starters' }, { id: 'league', label: `Sinnoh League (${LEAGUE_MASTERS.length})` }]} value={subTab} onChange={setSubTab} />
           </FadeUp>
         </div>
       </section>
@@ -247,12 +221,12 @@ export function PokemonView({
                 if (!e.target.value.trim()) setSearchError(null);
               }}
               placeholder="Search any Pokemon on PokeAPI (e.g. lucario, garchomp, 448)..."
-              className="flex-1 px-4 py-2.5 rounded-xl bg-[var(--card)] text-sm text-[var(--ink)] placeholder:text-[var(--muted)] border border-[var(--border-soft)]"
+              className="flex-1 px-4 py-3 rounded-xl bg-[var(--card)] text-sm text-[var(--ink)] placeholder:text-[var(--muted)] border border-[var(--border-soft)]"
             />
             <button
               type="submit"
               disabled={searchingPoke}
-              className="btn-gold px-5 py-2.5 text-xs cursor-pointer whitespace-nowrap shrink-0"
+              className="btn-gold px-5 py-3 text-xs cursor-pointer whitespace-nowrap shrink-0"
             >
               {searchingPoke ? 'Looking up...' : 'Lookup PokeAPI'}
             </button>
@@ -290,7 +264,7 @@ export function PokemonView({
                   >
                     <PokemonArtwork dexId={s.dexId} name={s.name} className="w-16 h-16" />
                     <span className="text-xs font-bold truncate max-w-full mt-1">{s.name}</span>
-                    <span className="text-[10px] text-[var(--muted)] truncate max-w-full">
+                    <span className="text-[length:var(--fs-2xs)] text-[var(--muted)] truncate max-w-full">
                       {s.types.join(' / ')}
                     </span>
                   </button>
@@ -310,7 +284,7 @@ export function PokemonView({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setElementFilter(el)}
-                    className={`px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                    className={`px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                       active
                         ? 'gold-fill'
                         : 'bg-[var(--card)] border border-[var(--border-soft)] text-[var(--muted)] hover:text-[var(--ink)]'
@@ -343,7 +317,7 @@ export function PokemonView({
                     </span>
                     <PokemonArtwork monster={mon} className="w-24 h-24 sm:w-28 sm:h-28 my-2 drop-shadow-lg" />
                     <div className="font-bold text-base text-center">{mon.name}</div>
-                    <div className="text-xs text-[var(--muted)] mt-1 flex items-center gap-1.5 tabular-nums">
+                    <div className="text-xs text-[var(--muted)] mt-1 flex items-center gap-2 tabular-nums">
                       <span>{mon.role}</span>
                       <span aria-hidden="true">·</span>
                       <span
@@ -462,7 +436,7 @@ export function PokemonView({
             </div>
 
             {activeInfo?.stats?.length ? (
-              <div className="mt-5 space-y-2.5">
+              <div className="mt-5 space-y-3">
                 {activeInfo.stats.map((st) => (
                   <div
                     key={st.name}
@@ -482,7 +456,7 @@ export function PokemonView({
                 ))}
               </div>
             ) : pokeFailed[selectedDex.dexId] && selectedDex.fallbackMon ? (
-              <div className="mt-5 space-y-2.5">
+              <div className="mt-5 space-y-3">
                 {(
                   [
                     ['hp', selectedDex.fallbackMon.hp],

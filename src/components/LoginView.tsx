@@ -239,7 +239,7 @@ export function LoginView({
         {/* Editorial Artwork Copy — floats directly over the faded backdrop */}
         <div className="flex flex-col justify-end min-h-[245px] sm:min-h-[290px] lg:min-h-[460px]">
           <div className="space-y-2 pt-28 sm:pt-36 lg:pt-44">
-            <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
+            <div className="inline-flex items-center gap-2 text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)]">
               <AstralBrandMark className="w-6 h-6 shrink-0" />
               <span>WhatsApp Bot Sync</span>
             </div>
@@ -255,14 +255,14 @@ export function LoginView({
         {/* Interactive Auth Controls — synced directly on the background canvas */}
         <div className="flex flex-col justify-between gap-6">
           <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex p-1 rounded-full bg-[var(--surface)] backdrop-blur-sm border border-[var(--border-soft)] shrink-0" role="tablist">
                 <button
                   type="button"
                   role="tab"
                   aria-selected={mode === 'login'}
                   onClick={() => switchMode('login')}
-                  className={`px-3 sm:px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`px-3 sm:px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     mode === 'login' ? 'gold-fill' : 'text-[var(--muted)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -273,7 +273,7 @@ export function LoginView({
                   role="tab"
                   aria-selected={mode === 'signup'}
                   onClick={() => switchMode('signup')}
-                  className={`px-3 sm:px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`px-3 sm:px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     mode === 'signup' ? 'gold-fill' : 'text-[var(--muted)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -286,7 +286,7 @@ export function LoginView({
                   <button
                     type="button"
                     onClick={onOpenSettings}
-                    className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-[var(--gold-ink)] whitespace-nowrap shrink-0 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[length:var(--fs-2xs)] sm:text-xs font-semibold text-[var(--gold-ink)] whitespace-nowrap shrink-0 hover:underline cursor-pointer"
                   >
                     <GoldIcon name="sliders" className="w-3.5 h-3.5 shrink-0" />
                     App Settings
@@ -297,7 +297,7 @@ export function LoginView({
                     type="button"
                     onClick={onCancel}
                     aria-label="Continue browsing without signing in"
-                    className="text-[11px] sm:text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] whitespace-nowrap shrink-0 cursor-pointer"
+                    className="text-[length:var(--fs-2xs)] sm:text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     Browse as guest
                   </button>
@@ -324,7 +324,7 @@ export function LoginView({
                   </p>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <label htmlFor="login-username" className="block text-xs font-semibold text-[var(--muted)]">
                     Username or Character Name
                   </label>
@@ -395,7 +395,7 @@ export function LoginView({
                   .
                 </p>
 
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   <button
                     type="button"
                     disabled={busy}
@@ -411,7 +411,7 @@ export function LoginView({
                       setErrorMsg(null);
                       setLoginStep(1);
                     }}
-                    className="btn-outline-gold w-full py-2.5 text-xs cursor-pointer"
+                    className="btn-outline-gold w-full py-3 text-xs cursor-pointer"
                   >
                     That&apos;s not me
                   </button>
@@ -426,7 +426,7 @@ export function LoginView({
                   <p className="text-xs text-[var(--muted)] mt-1">{sentNotice}</p>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <label htmlFor="login-otp-code" className="block text-xs font-semibold text-[var(--muted)]">
                     6-Digit WhatsApp Code
                   </label>
@@ -503,14 +503,14 @@ export function LoginView({
                       href={botWaLink}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--gold-ink)] hover:underline"
+                      className="inline-flex items-center gap-2 text-xs font-bold text-[var(--gold-ink)] hover:underline"
                     >
                       Open WhatsApp Bot →
                     </a>
                   </div>
                 )}
 
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <label htmlFor="signup-phone" className="block text-xs font-semibold text-[var(--muted)]">
                     WhatsApp Number (with country code)
                   </label>
@@ -543,7 +543,7 @@ export function LoginView({
                   <p className="text-xs text-[var(--muted)] mt-1">{sentNotice}</p>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <label htmlFor="signup-otp-code" className="block text-xs font-semibold text-[var(--muted)]">
                     6-Digit WhatsApp Code
                   </label>
@@ -600,7 +600,7 @@ export function LoginView({
                   </p>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <label htmlFor="reg-name" className="block text-xs font-semibold text-[var(--muted)]">
                     Character Name
                   </label>
@@ -611,12 +611,12 @@ export function LoginView({
                     value={regName}
                     onChange={(e) => setRegName(e.target.value)}
                     placeholder="What should the leaderboard call you?"
-                    className="w-full px-4 py-2.5 rounded-xl bg-[var(--panel)]/75 backdrop-blur-sm border border-[var(--line)] text-sm text-[var(--ink)]"
+                    className="w-full px-4 py-3 rounded-xl bg-[var(--panel)]/75 backdrop-blur-sm border border-[var(--line)] text-sm text-[var(--ink)]"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <label htmlFor="reg-class" className="block text-xs font-semibold text-[var(--muted)]">
                       Class
                     </label>
@@ -624,7 +624,7 @@ export function LoginView({
                       id="reg-class"
                       value={regClassId}
                       onChange={(e) => setRegClassId(e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[var(--panel)]/75 backdrop-blur-sm border border-[var(--line)] text-sm text-[var(--ink)]"
+                      className="w-full px-3 py-3 rounded-xl bg-[var(--panel)]/75 backdrop-blur-sm border border-[var(--line)] text-sm text-[var(--ink)]"
                     >
                       {(meta?.classes ?? [{ id: 'warrior', name: 'Warrior', description: '' }]).map(
                         (c) => (
@@ -635,13 +635,13 @@ export function LoginView({
                       )}
                     </select>
                     {selectedClass?.description && (
-                      <p className="text-[11px] text-[var(--muted)] line-clamp-2">
+                      <p className="text-[length:var(--fs-2xs)] text-[var(--muted)] line-clamp-2">
                         {selectedClass.description}
                       </p>
                     )}
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <label htmlFor="reg-race" className="block text-xs font-semibold text-[var(--muted)]">
                       Race
                     </label>
@@ -649,7 +649,7 @@ export function LoginView({
                       id="reg-race"
                       value={regRaceId}
                       onChange={(e) => setRegRaceId(e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[var(--panel)]/75 backdrop-blur-sm border border-[var(--line)] text-sm text-[var(--ink)]"
+                      className="w-full px-3 py-3 rounded-xl bg-[var(--panel)]/75 backdrop-blur-sm border border-[var(--line)] text-sm text-[var(--ink)]"
                     >
                       {(meta?.races ?? [{ id: 'human', name: 'Human', description: '' }]).map(
                         (r) => (
@@ -660,7 +660,7 @@ export function LoginView({
                       )}
                     </select>
                     {selectedRace?.description && (
-                      <p className="text-[11px] text-[var(--muted)] line-clamp-2">
+                      <p className="text-[length:var(--fs-2xs)] text-[var(--muted)] line-clamp-2">
                         {selectedRace.description}
                       </p>
                     )}

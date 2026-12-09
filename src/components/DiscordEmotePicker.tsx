@@ -79,7 +79,7 @@ export function DiscordEmotePicker({
         })
         .catch((err) => {
           if ((err as { name?: string })?.name === 'AbortError') return;
-          setError(err instanceof Error ? err.message : 'Unable to search emotes.');
+          setError(err instanceof Error ? err.message : 'Couldn’t search emotes. Check your connection and try again.');
         })
         .finally(() => {
           if (!controller.signal.aborted) setLoading(false);
@@ -102,7 +102,7 @@ export function DiscordEmotePicker({
       className="absolute bottom-full right-0 left-0 sm:left-auto sm:w-[400px] mb-2 z-40 rounded-2xl bg-[var(--panel)]/95 backdrop-blur-2xl border border-[var(--border-soft)] shadow-[0_22px_60px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col"
     >
       {/* Search Header */}
-      <div className="p-2.5 border-b border-[var(--border-soft)] bg-[var(--panel2)]/85 space-y-2">
+      <div className="p-3 border-b border-[var(--border-soft)] bg-[var(--panel2)]/85 space-y-2">
         <div className="flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
             <GoldIcon
@@ -140,7 +140,7 @@ export function DiscordEmotePicker({
         </div>
 
         {/* Category Quick Filters */}
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-[var(--sp-0)]">
           {EMOTE_SEARCH_TAGS.map((tag) => {
             const active = query.trim().toLowerCase() === tag.id;
             return (
@@ -148,7 +148,7 @@ export function DiscordEmotePicker({
                 key={tag.label}
                 type="button"
                 onClick={() => setQuery(tag.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                className={`px-3 py-1 rounded-lg text-[length:var(--fs-2xs)] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   active
                     ? 'gold-fill'
                     : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)]'
@@ -162,7 +162,7 @@ export function DiscordEmotePicker({
       </div>
 
       {/* Quick Unicode Row */}
-      <div className="px-2 py-1.5 border-b border-[var(--border-soft)] bg-[var(--panel)] grid grid-cols-12 gap-0.5">
+      <div className="px-2 py-2 border-b border-[var(--border-soft)] bg-[var(--panel)] grid grid-cols-12 gap-[var(--sp-0)]">
         {QUICK_UNICODE_EMOJIS.map((emoji) => (
           <button
             key={emoji}
@@ -179,7 +179,7 @@ export function DiscordEmotePicker({
       {/* Online Emote Grid */}
       <div className="h-[220px] sm:h-[248px] overflow-y-auto p-2 bg-[var(--bg)]/60">
         {loading && emotes.length === 0 ? (
-          <div className="grid grid-cols-6 gap-1.5">
+          <div className="grid grid-cols-6 gap-2">
             {Array.from({ length: 18 }).map((_, i) => (
               <div
                 key={i}
@@ -193,7 +193,7 @@ export function DiscordEmotePicker({
             <button
               type="button"
               onClick={() => setRetryTick((t) => t + 1)}
-              className="px-3 py-1.5 rounded-lg bg-[var(--surface)] text-xs text-[var(--ink)] cursor-pointer"
+              className="px-3 py-2 rounded-lg bg-[var(--surface)] text-xs text-[var(--ink)] cursor-pointer"
             >
               Retry
             </button>
@@ -216,10 +216,10 @@ export function DiscordEmotePicker({
                   onMouseEnter={() => setHovered(emote)}
                   onFocus={() => setHovered(emote)}
                   onClick={(e) => onSelectEmote(emote, e.shiftKey)}
-                  className="aspect-square rounded-lg flex items-center justify-center p-1.5 hover:bg-[var(--surface)] focus:bg-[var(--surface)] cursor-pointer transition-colors"
+                  className="aspect-square rounded-lg flex items-center justify-center p-2 hover:bg-[var(--surface)] focus:bg-[var(--surface)] cursor-pointer transition-colors"
                 >
                   {broken ? (
-                    <span className="text-[10px] font-mono text-[var(--muted)] truncate">
+                    <span className="text-[length:var(--fs-2xs)] font-mono text-[var(--muted)] truncate">
                       :{emote.name}:
                     </span>
                   ) : (
@@ -254,16 +254,16 @@ export function DiscordEmotePicker({
             <span className="text-xs font-semibold text-[var(--ink)] truncate font-mono">
               :{hovered.name}:
             </span>
-            <span className="text-[10px] uppercase tracking-wider text-[var(--muted)] shrink-0">
+            <span className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-[var(--muted)] shrink-0">
               {hovered.provider}
             </span>
           </div>
         ) : (
-          <span className="text-[11px] text-[var(--muted)]">
+          <span className="text-[length:var(--fs-2xs)] text-[var(--muted)]">
             Pick an emote or Shift+click for multiple
           </span>
         )}
-        <span className="text-[10px] text-[var(--muted)] shrink-0 hidden sm:inline">
+        <span className="text-[length:var(--fs-2xs)] text-[var(--muted)] shrink-0 hidden sm:inline">
           Shift+click stays open
         </span>
       </div>

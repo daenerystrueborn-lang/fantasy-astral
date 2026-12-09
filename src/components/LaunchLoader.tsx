@@ -32,7 +32,7 @@ export function LaunchLoader({
         aria-hidden="true"
       />
 
-      <div className="relative flex flex-col items-center gap-3.5 select-none w-full max-w-[240px]">
+      <div className="relative flex flex-col items-center gap-4 select-none w-full max-w-[240px]">
         {/* Hand-crafted Blinking SVG Cat */}
         <svg
           viewBox="0 0 120 112"
@@ -144,7 +144,7 @@ export function LaunchLoader({
               }}
             />
           </div>
-          <div className="flex items-center justify-between text-[11px] font-medium text-[var(--muted)] tracking-[0.03em] px-0.5">
+          <div className="flex items-center justify-between text-[length:var(--fs-2xs)] font-medium text-[var(--muted)] tracking-[0.03em] px-[var(--sp-0)]">
             <span className="truncate">{statusLabel}</span>
             <span className="tabular-nums text-[var(--gold-ink)]/90 font-semibold shrink-0 ml-2">
               {safeProgress}%

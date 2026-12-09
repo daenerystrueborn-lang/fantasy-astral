@@ -255,8 +255,8 @@ export function GoldProfileCard({
           className="absolute inset-0 pointer-events-none"
           style={{
             background: engraved
-              ? 'linear-gradient(180deg, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.18) 44%, color-mix(in srgb, var(--pbg) 82%, transparent) 84%, var(--pbg) 100%)'
-              : 'linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.35) 55%, var(--pbg) 100%)',
+              ? 'linear-gradient(180deg, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.18) 44%, color-mix(in srgb, var(--pf-bg) 82%, transparent) 84%, var(--pf-bg) 100%)'
+              : 'linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.35) 55%, var(--pf-bg) 100%)',
           }}
         />
         <div
@@ -271,19 +271,19 @@ export function GoldProfileCard({
           <>
             <span
               className="absolute pointer-events-none opacity-55"
-              style={{ top: engraved ? '64px' : '20px', left: '24%', color: 'var(--ac)' }}
+              style={{ top: engraved ? '64px' : '20px', left: '24%', color: 'var(--pf-accent)' }}
             >
               <GoldIcon name="sparkle" className="w-5 h-5" />
             </span>
             <span
               className="absolute pointer-events-none opacity-45"
-              style={{ top: engraved ? '82px' : '54px', right: '18%', color: 'var(--ac)' }}
+              style={{ top: engraved ? '82px' : '54px', right: '18%', color: 'var(--pf-accent)' }}
             >
               <GoldIcon name="flower" className="w-6 h-6" />
             </span>
             <span
               className="absolute pointer-events-none opacity-45"
-              style={{ top: engraved ? '120px' : '90px', left: '12%', color: 'var(--ac)' }}
+              style={{ top: engraved ? '120px' : '90px', left: '12%', color: 'var(--pf-accent)' }}
             >
               <GoldIcon name="sparkle" className="w-3.5 h-3.5" />
             </span>
@@ -291,7 +291,7 @@ export function GoldProfileCard({
         )}
 
         {headerSlot && (
-          <div className="relative z-20 max-w-6xl mx-auto px-4 sm:px-6 pt-3.5">
+          <div className="relative z-20 max-w-6xl mx-auto px-4 sm:px-6 pt-4">
             {headerSlot}
           </div>
         )}
@@ -299,7 +299,7 @@ export function GoldProfileCard({
         {(topLeftSlot || topRightSlot) && (
           <div
             className={`relative z-10 flex items-center justify-between gap-2 ${
-              engraved ? 'max-w-6xl mx-auto px-4 sm:px-6 pt-3' : 'px-4 pt-3.5'
+              engraved ? 'max-w-6xl mx-auto px-4 sm:px-6 pt-3' : 'px-4 pt-4'
             }`}
           >
             <div className="flex items-center gap-2 min-w-0">{topLeftSlot}</div>
@@ -326,10 +326,10 @@ export function GoldProfileCard({
           </div>
 
           <div className="gold-pf-bub truncate">
-            <span className="inline-flex items-center gap-1.5 min-w-0">
+            <span className="inline-flex items-center gap-2 min-w-0">
               <GoldIcon
                 name={access.isOwner || access.isPremium ? 'sparkle' : 'moon'}
-                className="w-3.5 h-3.5 shrink-0 text-[var(--ac)]"
+                className="w-3.5 h-3.5 shrink-0 text-[var(--pf-accent)]"
               />
               <span className="truncate">{bubbleText}</span>
             </span>
@@ -338,10 +338,10 @@ export function GoldProfileCard({
       </div>
 
       {/* Nameplate, Handle, Role & Custom Tags */}
-      <div className={`${bodyWrapCls} pt-3.5 space-y-2.5`}>
+      <div className={`${bodyWrapCls} pt-4 space-y-3`}>
         <div className="flex items-center gap-2 flex-wrap">
           {(access.isOwner || access.isPremium) && (
-            <span className="text-[var(--ac)] inline-flex items-center gap-1 shrink-0" aria-hidden="true">
+            <span className="text-[var(--pf-accent)] inline-flex items-center gap-1 shrink-0" aria-hidden="true">
               <GoldIcon name="moon" className="w-4 h-4" />
               <GoldIcon name="sparkle" className="w-4 h-4" />
             </span>
@@ -355,7 +355,7 @@ export function GoldProfileCard({
           </h1>
           {(access.isOwner || access.isMod) && (
             <span
-              className="text-[var(--ac)] inline-flex shrink-0"
+              className="text-[var(--pf-accent)] inline-flex shrink-0"
               title={access.isOwner ? 'Bot Owner' : 'Verified Staff'}
             >
               <GoldIcon name="shield" className="w-4 h-4" />
@@ -363,12 +363,12 @@ export function GoldProfileCard({
           )}
         </div>
 
-        <div className="text-xs sm:text-sm text-[var(--mut)] tabular-nums">
+        <div className="text-xs sm:text-sm text-[var(--pf-muted)] tabular-nums">
           {handle ? `@${handle} · ` : ''}
           {subtitle || `Lv ${level}`}
         </div>
 
-        <div className="flex flex-wrap gap-2 pt-0.5">
+        <div className="flex flex-wrap gap-2 pt-[var(--sp-0)]">
           {displayedTags.map((tag) => (
             <GoldTagChip key={tag.id} tag={tag} size="sm" />
           ))}
@@ -383,9 +383,9 @@ export function GoldProfileCard({
       </div>
 
       {/* About Me (Bio) + 3-Column Stats Summary (Engraved & Non-Truncating) */}
-      <div className={`${bodyWrapCls} pt-4 ${engraved ? 'grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch' : 'space-y-3'}`}>
+      <div className={`${bodyWrapCls} pt-4 ${engraved ? 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch' : 'space-y-3'}`}>
         <div className={`gold-pf-box ${boxModClass} ${engraved ? 'lg:col-span-6 flex flex-col justify-center' : ''}`}>
-          <h2 className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)] mb-1">
+          <h2 className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--pf-muted)] mb-1">
             About Me
           </h2>
           <p className="text-sm leading-relaxed text-[var(--txt)]">
@@ -394,20 +394,20 @@ export function GoldProfileCard({
         </div>
 
         <div
-          className={`gold-pf-box ${boxModClass} ${engraved ? 'lg:col-span-6' : ''} grid grid-cols-3 text-center gap-1.5 sm:gap-3 px-2.5 sm:px-4 items-center tabular-nums`}
+          className={`gold-pf-box ${boxModClass} ${engraved ? 'lg:col-span-6' : ''} grid grid-cols-3 text-center gap-2 sm:gap-3 px-3 sm:px-4 items-center tabular-nums`}
         >
           {stats.map((st) => {
             const isLong = st.value.length > 10;
             return (
               <div key={st.label} className="min-w-0 flex flex-col items-center justify-center">
                 <b
-                  className={`block font-extrabold text-[var(--ac)] whitespace-nowrap leading-tight ${
-                    isLong ? 'text-xs sm:text-lg' : 'text-[15px] sm:text-xl'
+                  className={`block font-extrabold text-[var(--pf-accent)] whitespace-nowrap leading-tight ${
+                    isLong ? 'text-xs sm:text-lg' : 'text-[length:var(--fs-lg)] sm:text-xl'
                   }`}
                 >
                   {st.value}
                 </b>
-                <span className="block text-[11px] text-[var(--mut)] mt-0.5 truncate max-w-full">
+                <span className="block text-[length:var(--fs-2xs)] text-[var(--pf-muted)] mt-0.5 truncate max-w-full">
                   {st.label}
                 </span>
               </div>
@@ -418,7 +418,7 @@ export function GoldProfileCard({
 
       {/* Actions */}
       {actions && (
-        <div className={`${bodyWrapCls} pt-4 pb-1 flex flex-wrap gap-2.5`}>
+        <div className={`${bodyWrapCls} pt-4 pb-1 flex flex-wrap gap-3`}>
           {actions}
         </div>
       )}

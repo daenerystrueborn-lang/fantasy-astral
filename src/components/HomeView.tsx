@@ -87,8 +87,8 @@ export function HomeView({
         <RegressorBackdropSlider align="right" />
 
         <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6">
-          <FadeUp immediate index={0} className="w-full max-w-2xl space-y-3.5">
-            <div className="flex flex-wrap items-center gap-2.5 text-xs font-bold tracking-[0.16em] uppercase text-[var(--gold1)]">
+          <FadeUp immediate index={0} className="w-full max-w-2xl space-y-4">
+            <div className="flex flex-wrap items-center gap-3 text-xs font-bold tracking-[0.16em] uppercase text-[var(--gold1)]">
               <GoldIcon name="sparkle" className="w-3.5 h-3.5" />
               <span>{season ? `Season ${season.number} · ${season.tag}` : 'Active Season'}</span>
               {season?.remainingMs ? (
@@ -132,7 +132,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={() => onNavigate('season')}
-                className="btn-gold px-5 py-2.5 text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                className="btn-gold px-5 py-3 text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <GoldIcon name="sparkle" className="w-4 h-4" />
                 Explore Season
@@ -140,7 +140,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={() => onNavigate('shop')}
-                className="btn-outline-gold px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap bg-black/35 backdrop-blur-sm"
+                className="btn-outline-gold px-4 py-3 text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer whitespace-nowrap bg-black/35 backdrop-blur-sm"
               >
                 Visit Armory
               </button>
@@ -160,7 +160,7 @@ export function HomeView({
         >
           <div className="flex items-baseline justify-between gap-4 mb-4">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--gold-ink)]">
+              <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[var(--gold-ink)]">
                 Featured Vanguard
               </span>
               <h2 className="text-lg sm:text-xl font-extrabold mt-0.5">Season Cast &amp; Banners</h2>
@@ -210,13 +210,13 @@ export function HomeView({
                   />
                 </div>
                 <div className="absolute inset-x-0 bottom-0 p-2 sm:p-3">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--gold1)]">
+                  <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--gold1)]">
                     {'★'.repeat(Math.min(5, char.stars))}
                   </div>
                   <div className="text-xs sm:text-sm font-extrabold text-white truncate drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
                     {char.name}
                   </div>
-                  <div className="text-[10px] font-semibold capitalize text-white/70 truncate">
+                  <div className="text-[length:var(--fs-2xs)] font-semibold capitalize text-white/70 truncate">
                     {char.rarity}
                   </div>
                 </div>
@@ -281,8 +281,8 @@ export function HomeView({
           />
 
           <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-7">
-            <div className="max-w-lg space-y-2.5">
-              <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#D7B8FF] inline-flex items-center gap-1.5">
+            <div className="max-w-lg space-y-3">
+              <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[#D7B8FF] inline-flex items-center gap-2">
                 <GoldIcon name="castle" className="w-3.5 h-3.5" />
                 Halls, Perks &amp; Noticeboard
               </span>
@@ -294,11 +294,11 @@ export function HomeView({
                   ? `${guilds.length} active guild halls in Astral Town · Led by ${leadGuild.name} (${leadGuild.power.toLocaleString('en-US')} Power)`
                   : 'Inspect active guild halls, noticeboard jobs, treasuries, and exclusive armories.'}
               </p>
-              <div className="pt-1 flex flex-wrap items-center gap-2.5">
+              <div className="pt-1 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   onClick={() => onNavigate('guilds')}
-                  className="btn-gold px-5 py-2.5 text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  className="btn-gold px-5 py-3 text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   Enter Guild Halls
                   <span aria-hidden="true">→</span>
@@ -306,7 +306,7 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={() => onNavigate('chat')}
-                  className="btn-outline-gold px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap bg-black/35 backdrop-blur-sm"
+                  className="btn-outline-gold px-4 py-3 text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer whitespace-nowrap bg-black/35 backdrop-blur-sm"
                 >
                   <GoldIcon name="chat" className="w-4 h-4" />
                   Open Realm Chat
@@ -341,7 +341,7 @@ export function HomeView({
                         className="w-full h-full rounded-full object-cover"
                       />
                     </span>
-                    <span className="absolute -bottom-1.5 px-2 py-0.5 rounded-full bg-[var(--panel)] border border-[var(--gold2)]/60 text-[10px] font-extrabold text-[var(--gold-ink)] tabular-nums">
+                    <span className="absolute -bottom-1.5 px-2 py-[var(--sp-0)] rounded-full bg-[var(--panel)] border border-[var(--gold2)]/60 text-[length:var(--fs-2xs)] font-extrabold text-[var(--gold-ink)] tabular-nums">
                       #{g.rank}
                     </span>
                   </span>
@@ -364,8 +364,8 @@ export function HomeView({
           <ShopHeroBackdrop subtle />
 
           <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="max-w-lg space-y-2.5">
-              <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--gold-ink)] inline-flex items-center gap-1.5">
+            <div className="max-w-lg space-y-3">
+              <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[var(--gold-ink)] inline-flex items-center gap-2">
                 <GoldIcon name="swords" className="w-3.5 h-3.5" />
                 Armory, Potions &amp; Relics
               </span>
@@ -381,7 +381,7 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={() => onNavigate('shop')}
-                  className="btn-outline-gold px-5 py-2.5 text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  className="btn-outline-gold px-5 py-3 text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   Browse Full Catalog
                   <span aria-hidden="true">→</span>
@@ -408,7 +408,7 @@ export function HomeView({
                     <div className="text-xs sm:text-sm font-extrabold text-[var(--ink)] group-hover:text-[var(--gold-ink)] truncate transition-colors">
                       {item.name}
                     </div>
-                    <div className="text-[11px] font-bold text-[var(--gold-ink)] tabular-nums mt-0.5">
+                    <div className="text-[length:var(--fs-2xs)] font-bold text-[var(--gold-ink)] tabular-nums mt-0.5">
                       {item.price.toLocaleString('en-US')}{' '}
                       {item.currency === 'gems' ? 'Gems' : 'Solars'}
                     </div>
@@ -440,8 +440,8 @@ export function HomeView({
           />
 
           <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
-            <div className="max-w-lg space-y-2.5">
-              <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#FFAA6D] inline-flex items-center gap-1.5">
+            <div className="max-w-lg space-y-3">
+              <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[#FFAA6D] inline-flex items-center gap-2">
                 <GoldIcon name="ball" className="w-3.5 h-3.5" />
                 PokeAPI &amp; Sinnoh League
               </span>
@@ -455,7 +455,7 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={() => onNavigate('pokemon')}
-                  className="btn-outline-gold px-5 py-2.5 text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  className="btn-outline-gold px-5 py-3 text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   Open Sinnoh Dex
                   <span aria-hidden="true">→</span>
@@ -469,7 +469,7 @@ export function HomeView({
                   key={mon.dexId}
                   type="button"
                   onClick={() => onNavigate('pokemon')}
-                  className="group flex flex-col items-center text-center gap-1.5 cursor-pointer py-1 transition-transform duration-300 hover:-translate-y-1.5"
+                  className="group flex flex-col items-center text-center gap-2 cursor-pointer py-1 transition-transform duration-300 hover:-translate-y-1.5"
                 >
                   <div className="relative w-20 h-20 sm:w-24 sm:h-24 flex items-center justify-center">
                     <div
@@ -517,7 +517,7 @@ export function HomeView({
         <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 space-y-5">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--gold-ink)] inline-flex items-center gap-1.5">
+              <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[var(--gold-ink)] inline-flex items-center gap-2">
                 <GoldIcon name="trophy" className="w-3.5 h-3.5" />
                 Global Standings
               </span>
@@ -613,7 +613,7 @@ export function HomeView({
 
                     {/* Rank Crest */}
                     <span
-                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold text-[var(--gold-text)] tabular-nums mb-2.5 shadow-md"
+                      className="inline-flex items-center gap-1 px-3 py-[var(--sp-0)] rounded-full text-[length:var(--fs-2xs)] font-extrabold text-[var(--gold-text)] tabular-nums mb-2.5 shadow-md"
                       style={{ background: rimColor }}
                     >
                       <GoldIcon name={isFirst ? 'crown' : 'star'} className="w-3 h-3" />
@@ -652,7 +652,7 @@ export function HomeView({
                           <GoldTagChip tag={roleTag} size="sm" />
                         </div>
                       )}
-                      <div className="text-[11px] text-[var(--muted)] tabular-nums truncate">
+                      <div className="text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums truncate">
                         Lv {entry.level}
                         {entry.rankTitle ? ` · ${entry.rankTitle}` : ''}
                       </div>
@@ -663,7 +663,7 @@ export function HomeView({
                       <div className={`font-extrabold gold-text ${isFirst ? 'text-xl sm:text-2xl' : 'text-base sm:text-lg'}`}>
                         {entry.score.toLocaleString('en-US')}
                       </div>
-                      <div className="text-[10px] uppercase tracking-wider text-[var(--muted)]">
+                      <div className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-[var(--muted)]">
                         Solars
                       </div>
                     </div>
@@ -697,8 +697,8 @@ export function HomeView({
 
         <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 space-y-5">
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="space-y-1.5 max-w-xl">
-              <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--gold-ink)] inline-flex items-center gap-1.5">
+            <div className="space-y-2 max-w-xl">
+              <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[var(--gold-ink)] inline-flex items-center gap-2">
                 <GoldIcon name="crown" className="w-3.5 h-3.5" />
                 Astral Sovereign Pass · +25% XP
               </span>
@@ -712,7 +712,7 @@ export function HomeView({
             <button
               type="button"
               onClick={onOpenPremium}
-              className="btn-gold px-5 py-2.5 text-xs sm:text-sm cursor-pointer whitespace-nowrap shrink-0"
+              className="btn-gold px-5 py-3 text-xs sm:text-sm cursor-pointer whitespace-nowrap shrink-0"
             >
               View Sovereign Plans
             </button>
@@ -746,7 +746,7 @@ export function HomeView({
                       {plan.label}
                     </span>
                     {plan.popular && (
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--gold-ink)]">
+                      <span className="text-[length:var(--fs-2xs)] font-extrabold uppercase tracking-wider text-[var(--gold-ink)]">
                         Most Popular
                       </span>
                     )}
@@ -774,7 +774,7 @@ export function HomeView({
           <FadeUp as="section" index={1} aria-labelledby="quests-heading" className="space-y-4">
             <div className="flex items-baseline justify-between">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--gold-ink)]">
+                <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[var(--gold-ink)]">
                   Hunter Objectives
                 </span>
                 <h2 id="quests-heading" className="text-xl sm:text-2xl font-extrabold mt-0.5">
@@ -805,7 +805,7 @@ export function HomeView({
                       className="rounded-2xl p-4 flex flex-col justify-between gap-3"
                     >
                       <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 space-y-0.5">
+                        <div className="min-w-0 space-y-[var(--sp-0)]">
                           <div className="flex items-center gap-2 text-xs">
                             <span className="capitalize font-bold text-[var(--gold-ink)]">
                               {q.track}
@@ -842,7 +842,7 @@ export function HomeView({
                       </div>
 
                       <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[11px] tabular-nums text-[var(--muted)]">
+                        <div className="flex items-center justify-between text-[length:var(--fs-2xs)] tabular-nums text-[var(--muted)]">
                           <span>
                             {Math.min(q.current, q.goal)} / {q.goal}
                           </span>
@@ -879,8 +879,8 @@ export function HomeView({
             aria-hidden="true"
           />
           <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1.5 max-w-xl">
-              <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--gold-ink)]">
+            <div className="space-y-2 max-w-xl">
+              <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[var(--gold-ink)]">
                 Hunter Sync
               </span>
               <h2 className="text-xl sm:text-2xl font-extrabold">

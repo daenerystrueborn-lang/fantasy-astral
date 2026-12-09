@@ -84,7 +84,7 @@ export function PlayerProfileView({
       })
       .catch((err) => {
         if (!active) return;
-        setErrorMsg(err instanceof Error ? err.message : 'Unable to load player profile.');
+        setErrorMsg(err instanceof Error ? err.message : 'Couldn’t load player profile. Check your connection and try again.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -148,7 +148,7 @@ export function PlayerProfileView({
     <button
       type="button"
       onClick={onBack}
-      className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+      className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold cursor-pointer transition-colors ${
         overBanner
           ? 'bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/15 text-white'
           : 'bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-[var(--ink)]'
@@ -253,7 +253,7 @@ export function PlayerProfileView({
             topLeftSlot={backBtn(true)}
             topRightSlot={
               profile.isSelf ? (
-                <span className="px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-sm border border-white/10 text-[11px] font-bold text-white">
+                <span className="px-3 py-1 rounded-lg bg-black/60 backdrop-blur-sm border border-white/10 text-[length:var(--fs-2xs)] font-bold text-white">
                   You
                 </span>
               ) : undefined
@@ -304,7 +304,7 @@ export function PlayerProfileView({
                       onToast?.(`Blocked ${profile.name}.`);
                     }
                   } catch (err) {
-                    onToast?.(err instanceof Error ? err.message : 'Unable to update block status.');
+                    onToast?.(err instanceof Error ? err.message : 'Couldn’t update block status. Check your connection and try again.');
                   } finally {
                     setBlockingBusy(false);
                   }
@@ -313,7 +313,7 @@ export function PlayerProfileView({
                 return (
                   <div className="w-full rounded-2xl bg-white/[0.04] backdrop-blur-md border border-white/[0.1] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/60">
+                      <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-white/60">
                         Hunter Comms
                       </div>
                       <p className="text-xs text-white/75 mt-0.5">
@@ -325,7 +325,7 @@ export function PlayerProfileView({
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2.5 flex-wrap">
+                    <div className="flex items-center gap-3 flex-wrap">
                       {onMessagePlayer && profile.uid && (
                         <button
                           type="button"
@@ -343,7 +343,7 @@ export function PlayerProfileView({
                           type="button"
                           disabled={blockingBusy}
                           onClick={() => void handleToggleBlock()}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
                             matchedBlock
                               ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300 hover:bg-emerald-500/25'
                               : 'bg-white/[0.04] border-white/15 text-white/75 hover:border-rose-400/45 hover:text-rose-300'
@@ -408,7 +408,7 @@ export function PlayerProfileView({
                 ] as const
               ).map(([k, v]) => (
                 <div key={k} className="rounded-xl bg-[var(--surface)] py-2">
-                  <div className="text-[10px] font-bold text-[var(--muted)]">{k}</div>
+                  <div className="text-[length:var(--fs-2xs)] font-bold text-[var(--muted)]">{k}</div>
                   <div className="text-base font-extrabold text-[var(--gold-ink)] mt-0.5">{v}</div>
                 </div>
               ))}
@@ -465,16 +465,16 @@ export function PlayerProfileView({
               >
                 Board Rankings
               </h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 tabular-nums">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 tabular-nums">
                 {rankEntries.map(([board, r]) => (
                   <div key={board} className="rounded-2xl bg-[var(--card)]/70 border border-[var(--border-soft)] p-3 text-center">
-                    <div className="text-[11px] uppercase text-[var(--muted)]">
+                    <div className="text-[length:var(--fs-2xs)] uppercase text-[var(--muted)]">
                       {BOARD_LABELS[board] ?? board}
                     </div>
                     <div className="text-base font-extrabold text-[var(--gold-ink)] mt-0.5">
                       #{r.position}
                     </div>
-                    <div className="text-[10px] text-[var(--muted)]">of {r.of}</div>
+                    <div className="text-[length:var(--fs-2xs)] text-[var(--muted)]">of {r.of}</div>
                   </div>
                 ))}
               </div>

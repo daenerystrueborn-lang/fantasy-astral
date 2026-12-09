@@ -49,9 +49,11 @@ import { GoldProfileCard } from './GoldElements';
 import { AstralBrandMark, GoldIcon, PlayerAvatarImg, ShopItemArtwork } from './Icons';
 import { LoginView } from './LoginView';
 import { StyleStudio } from './StyleStudio';
+import { InventoryFilter } from './profile/profileTypes';
+import { useInventoryUiState } from '../hooks/useInventoryUiState';
+import { Tabs } from './ui/Tab';
 
 export type ProfileSubTab = 'overview' | 'style' | 'settings';
-type InventoryFilter = 'all' | 'armor' | 'weapons' | 'consumables';
 
 interface ProfileViewProps {
   state: PlayerState;
@@ -133,25 +135,9 @@ export function ProfileView({
   const [bannerDraft, setBannerDraft] = useState('');
   const [busyAction, setBusyAction] = useState(false);
   const [savingProfileText, setSavingProfileText] = useState(false);
-  const [busyKeys, setBusyKeys] = useState<Set<string>>(() => new Set());
-  const [invFilter, setInvFilter] = useState<InventoryFilter>('all');
-  const [slotFilter, setSlotFilter] = useState<string | null>(null);
-  const [pickerSlot, setPickerSlot] = useState<string | null>(null);
+  const { busyKeys, setBusyKeys, invFilter, setInvFilter, slotFilter, setSlotFilter, pickerSlot, setPickerSlot, adventureBoxOpen, setAdventureBoxOpen, boxDragItem, setBoxDragItem, bagBoxDropActive, setBagBoxDropActive, chestBoxDropActive, setChestBoxDropActive, boxBusyKey, setBoxBusyKey, draggingBagItem, setDraggingBagItem, hoveredBagItem, setHoveredBagItem, draggingEquippedSlot, setDraggingEquippedSlot, hoveredDropSlot, setHoveredDropSlot, hoveredBagDrop, setHoveredBagDrop } = useInventoryUiState();
   const slotPickerDialogRef = useRef<HTMLDialogElement>(null);
-  const [adventureBoxOpen, setAdventureBoxOpen] = useState(false);
   const adventureBoxDialogRef = useRef<HTMLDialogElement>(null);
-  const [boxDragItem, setBoxDragItem] = useState<{
-    source: 'bag' | 'chest';
-    item: InventoryStack;
-  } | null>(null);
-  const [bagBoxDropActive, setBagBoxDropActive] = useState(false);
-  const [chestBoxDropActive, setChestBoxDropActive] = useState(false);
-  const [boxBusyKey, setBoxBusyKey] = useState<string | null>(null);
-  const [draggingBagItem, setDraggingBagItem] = useState<InventoryStack | null>(null);
-  const [hoveredBagItem, setHoveredBagItem] = useState<InventoryStack | null>(null);
-  const [draggingEquippedSlot, setDraggingEquippedSlot] = useState<string | null>(null);
-  const [hoveredDropSlot, setHoveredDropSlot] = useState<string | null>(null);
-  const [hoveredBagDrop, setHoveredBagDrop] = useState(false);
   const [notifPerm, setNotifPerm] = useState(() => getNotificationPermissionState());
   const [unblockingUid, setUnblockingUid] = useState<string | null>(null);
 
@@ -216,17 +202,17 @@ export function ProfileView({
     if (subTab === 'style') {
       return (
         <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-8 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onBack}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-xs font-bold text-[var(--ink)] cursor-pointer transition-colors"
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-xs font-bold text-[var(--ink)] cursor-pointer transition-colors"
               >
                 <GoldIcon name="back" className="w-3.5 h-3.5 text-[var(--gold-ink)]" />
                 Back
               </button>
-              <span className="px-3 py-1 rounded-full bg-[var(--surface)] border border-[var(--gold2)]/35 text-[11px] font-bold text-[var(--gold-ink)]">
+              <span className="px-3 py-1 rounded-full bg-[var(--surface)] border border-[var(--gold2)]/35 text-[length:var(--fs-2xs)] font-bold text-[var(--gold-ink)]">
                 Try Style Studio · Live Preview
               </span>
             </div>
@@ -236,7 +222,7 @@ export function ProfileView({
                 <button
                   type="button"
                   onClick={onOpenLogin}
-                  className="btn-outline-gold px-3.5 py-1.5 text-xs cursor-pointer whitespace-nowrap"
+                  className="btn-outline-gold px-4 py-2 text-xs cursor-pointer whitespace-nowrap"
                 >
                   Sign in to Sync
                 </button>
@@ -244,7 +230,7 @@ export function ProfileView({
               <button
                 type="button"
                 onClick={onOpenPremium}
-                className="btn-gold px-4 py-1.5 text-xs cursor-pointer whitespace-nowrap"
+                className="btn-gold px-4 py-2 text-xs cursor-pointer whitespace-nowrap"
               >
                 Premium Plans
               </button>
@@ -322,7 +308,7 @@ export function ProfileView({
           setBusyAction(false);
         }
       } else {
-        onToast('Unable to read image.');
+        onToast('Couldn’t read image. Check your connection and try again.');
       }
     };
     reader.readAsDataURL(file);
@@ -387,7 +373,7 @@ export function ProfileView({
           type="button"
           onClick={onBack}
           aria-label="Back"
-          className={`inline-flex items-center justify-center w-9 h-9 sm:w-auto sm:px-3 sm:py-1.5 sm:gap-1.5 rounded-full text-xs font-bold cursor-pointer transition-colors shrink-0 ${
+          className={`inline-flex items-center justify-center w-9 h-9 sm:w-auto sm:px-3 sm:py-2 sm:gap-2 rounded-full text-xs font-bold cursor-pointer transition-colors shrink-0 ${
             overBanner
               ? 'bg-black/60 hover:bg-black/75 backdrop-blur-md border border-white/12 text-white'
               : 'bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-[var(--ink)]'
@@ -397,40 +383,13 @@ export function ProfileView({
           <span className="hidden sm:inline">Back</span>
         </button>
 
-        <div
-          className={`inline-flex p-1 rounded-xl shrink-0 ${
-            overBanner
-              ? 'bg-black/60 backdrop-blur-md border border-white/12'
-              : 'bg-[var(--surface)] border border-[var(--border-soft)]'
-          }`}
-          role="tablist"
-          aria-label="Profile sections"
-        >
-          {(['overview', 'style', 'settings'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={subTab === t}
-              onClick={() => onChangeSubTab(t)}
-              className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold capitalize cursor-pointer transition-colors whitespace-nowrap ${
-                subTab === t
-                  ? 'gold-fill'
-                  : overBanner
-                    ? 'text-white/80 hover:text-white'
-                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
+        <Tabs variant="segmented" tone={overBanner ? 'overBanner' : 'default'} label="Profile sections" items={((['overview', 'style', 'settings'] as const).map((t) => ({ id: t, label: <span className="capitalize">{t}</span> })))} value={subTab as ProfileSubTab} onChange={onChangeSubTab} />
       </div>
 
       <button
         type="button"
         onClick={onOpenPremium}
-        className={`btn-outline-gold px-3 py-1.5 text-xs cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-xl ${
+        className={`btn-outline-gold px-3 py-2 text-xs cursor-pointer inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl ${
           overBanner ? 'bg-black/55 backdrop-blur-md' : ''
         }`}
       >
@@ -475,7 +434,7 @@ export function ProfileView({
                 <button
                   type="button"
                   onClick={() => onChangeSubTab('style')}
-                  className="btn-gold px-4 py-2 text-xs cursor-pointer inline-flex items-center gap-1.5"
+                  className="btn-gold px-4 py-2 text-xs cursor-pointer inline-flex items-center gap-2"
                 >
                   <GoldIcon name="sparkle" className="w-3.5 h-3.5" />
                   Customize Style
@@ -483,7 +442,7 @@ export function ProfileView({
                 <button
                   type="button"
                   onClick={() => onChangeSubTab('settings')}
-                  className="btn-outline-gold px-4 py-2 text-xs cursor-pointer inline-flex items-center gap-1.5"
+                  className="btn-outline-gold px-4 py-2 text-xs cursor-pointer inline-flex items-center gap-2"
                 >
                   <GoldIcon name="sliders" className="w-3.5 h-3.5" />
                   Edit Bio &amp; Media
@@ -542,7 +501,7 @@ export function ProfileView({
                 ] as const
               ).map(([k, v]) => (
                 <div key={k} className="rounded-xl bg-[var(--surface)] py-2">
-                  <div className="text-[10px] font-bold text-[var(--muted)]">{k}</div>
+                  <div className="text-[length:var(--fs-2xs)] font-bold text-[var(--muted)]">{k}</div>
                   <div className="text-base font-extrabold text-[var(--gold-ink)] mt-0.5">{v}</div>
                 </div>
               ))}
@@ -558,14 +517,14 @@ export function ProfileView({
               >
                 Your Rankings
               </h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 tabular-nums">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 tabular-nums">
                 {rankEntries.map(([board, r]) => (
                   <div key={board} className="rounded-2xl bg-[var(--card)] border border-[var(--border-soft)] p-3 text-center">
-                    <div className="text-[11px] uppercase text-[var(--muted)]">{board}</div>
+                    <div className="text-[length:var(--fs-2xs)] uppercase text-[var(--muted)]">{board}</div>
                     <div className="text-base font-extrabold text-[var(--gold-ink)] mt-0.5">
                       {r?.position != null ? `#${r.position}` : '—'}
                     </div>
-                    <div className="text-[10px] text-[var(--muted)]">
+                    <div className="text-[length:var(--fs-2xs)] text-[var(--muted)]">
                       {r?.of != null ? `of ${r.of}` : 'Unranked'}
                     </div>
                   </div>
@@ -589,11 +548,11 @@ export function ProfileView({
                 </p>
               </div>
               {Object.keys(setBonusTotals).length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-2">
                   {Object.entries(setBonusTotals).map(([statKey, val]) => (
                     <span
                       key={statKey}
-                      className="px-2.5 py-0.5 rounded-full bg-[var(--surface)] border border-[var(--gold2)]/30 text-[11px] font-bold text-[var(--gold-ink)] uppercase tabular-nums"
+                      className="px-3 py-[var(--sp-0)] rounded-full bg-[var(--surface)] border border-[var(--gold2)]/30 text-[length:var(--fs-2xs)] font-bold text-[var(--gold-ink)] uppercase tabular-nums"
                     >
                       +{val} {statKey}
                     </span>
@@ -683,7 +642,7 @@ export function ProfileView({
                       );
                     }}
                     onClick={() => setPickerSlot(slot)}
-                    className={`rounded-2xl border p-3.5 flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                    className={`rounded-2xl border p-4 flex items-center justify-between gap-3 transition-all cursor-pointer ${
                       isCompatibleTarget
                         ? isHoveringThis
                           ? 'bg-[var(--gold2)]/18 border-dashed border-2 border-[var(--gold1)] scale-[1.01]'
@@ -719,7 +678,7 @@ export function ProfileView({
                         </span>
                       )}
                       <div className="min-w-0">
-                        <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--gold-ink)]">
+                        <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--gold-ink)]">
                           {metaSlot.label}
                         </div>
                         <div className="font-bold text-sm truncate">
@@ -730,7 +689,7 @@ export function ProfileView({
                               : 'Tap to Equip'}
                         </div>
                         {dragDeltas.length > 0 ? (
-                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] font-bold uppercase tabular-nums">
+                          <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[length:var(--fs-2xs)] font-bold uppercase tabular-nums">
                             {dragDeltas.map((d) => (
                               <span
                                 key={d.stat}
@@ -741,7 +700,7 @@ export function ProfileView({
                             ))}
                           </div>
                         ) : eq?.statBonuses ? (
-                          <div className="text-[10px] text-[var(--muted)] truncate mt-0.5 uppercase">
+                          <div className="text-[length:var(--fs-2xs)] text-[var(--muted)] truncate mt-0.5 uppercase">
                             {Object.entries(eq.statBonuses)
                               .filter(([, v]) => Number(v) > 0)
                               .slice(0, 3)
@@ -759,7 +718,7 @@ export function ProfileView({
                           e.stopPropagation();
                           handleItemAction(unequipKey, () => onUnequipSlot(slot));
                         }}
-                        className="btn-outline-gold px-3 py-1 text-[11px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                        className="btn-outline-gold px-3 py-1 text-[length:var(--fs-2xs)] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
                       >
                         {busyKeys.has(unequipKey) ? '...' : 'Unequip'}
                       </button>
@@ -799,8 +758,8 @@ export function ProfileView({
             }`}
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="space-y-1.5 min-w-0">
-                <div className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[var(--gold1)]">
+              <div className="space-y-2 min-w-0">
+                <div className="text-[length:var(--fs-2xs)] font-extrabold uppercase tracking-[0.16em] text-[var(--gold1)]">
                   Hunter Armory &amp; Storage
                 </div>
                 <h2 id="profile-bag-heading" className="text-lg sm:text-xl font-extrabold text-white">
@@ -817,7 +776,7 @@ export function ProfileView({
                   <button
                     type="button"
                     onClick={onOpenShop}
-                    className="px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-xs font-semibold text-white/80 cursor-pointer transition-colors"
+                    className="px-4 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-xs font-semibold text-white/80 cursor-pointer transition-colors"
                   >
                     Shop
                   </button>
@@ -825,7 +784,7 @@ export function ProfileView({
                 <button
                   type="button"
                   onClick={() => setAdventureBoxOpen(true)}
-                  className="btn-gold px-4 py-2 text-xs cursor-pointer inline-flex items-center gap-1.5"
+                  className="btn-gold px-4 py-2 text-xs cursor-pointer inline-flex items-center gap-2"
                 >
                   <GoldIcon name="gem" className="w-3.5 h-3.5" />
                   Open Adventure Box
@@ -834,27 +793,27 @@ export function ProfileView({
             </div>
 
             {/* Rarity & Category Summary Metrics */}
-            <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-3.5 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-white/45">Bag Stacks</div>
+            <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-4 py-3">
+                <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-white/45">Bag Stacks</div>
                 <div className="text-base font-extrabold text-white tabular-nums mt-0.5">
                   {enrichedInventory.length}
                 </div>
               </div>
-              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-3.5 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-white/45">Adventure Chest</div>
+              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-4 py-3">
+                <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-white/45">Adventure Chest</div>
                 <div className="text-base font-extrabold text-[var(--gold1)] tabular-nums mt-0.5">
                   {enrichedChest.length}
                 </div>
               </div>
-              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-3.5 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-white/45">Mythic / Leg.</div>
+              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-4 py-3">
+                <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-white/45">Mythic / Leg.</div>
                 <div className="text-base font-extrabold text-white tabular-nums mt-0.5">
                   {(raritySummary.mythic ?? 0) + (raritySummary.legendary ?? 0) + (raritySummary.divine ?? 0)}
                 </div>
               </div>
-              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-3.5 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-white/45">Equipped Slots</div>
+              <div className="rounded-2xl bg-[#000000]/85 border border-white/[0.06] px-4 py-3">
+                <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-white/45">Equipped Slots</div>
                 <div className="text-base font-extrabold text-white tabular-nums mt-0.5">
                   {Object.values(state.equippedGear).filter(Boolean).length} / {armorSlotKeys.length}
                 </div>
@@ -871,7 +830,7 @@ export function ProfileView({
                       type="button"
                       onClick={() => setAdventureBoxOpen(true)}
                       title={`${stack.name} (×${stack.qty})`}
-                      className="relative group rounded-2xl bg-[#000000] border border-white/[0.07] hover:border-[var(--gold1)]/50 p-1.5 cursor-pointer transition-colors"
+                      className="relative group rounded-2xl bg-[#000000] border border-white/[0.07] hover:border-[var(--gold1)]/50 p-2 cursor-pointer transition-colors"
                     >
                       <ShopItemArtwork
                         item={{
@@ -884,7 +843,7 @@ export function ProfileView({
                         className="w-10 h-10"
                       />
                       {stack.qty > 1 && (
-                        <span className="absolute -bottom-1 -right-1 px-1.5 py-0.2 rounded-full bg-[var(--gold2)] text-[#000000] text-[9px] font-extrabold tabular-nums">
+                        <span className="absolute -bottom-1 -right-1 px-2 py-0.2 rounded-full bg-[var(--gold2)] text-[#000000] text-[length:var(--fs-2xs)] font-extrabold tabular-nums">
                           {stack.qty}
                         </span>
                       )}
@@ -901,7 +860,7 @@ export function ProfileView({
                   )}
                 </div>
 
-                <span className="text-[11px] text-white/45">
+                <span className="text-[length:var(--fs-2xs)] text-white/45">
                   Drag items between your Bag &amp; Adventure Chest inside the Adventure Box.
                 </span>
               </div>
@@ -966,7 +925,7 @@ export function ProfileView({
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <div className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[var(--gold1)]">
+                      <div className="text-[length:var(--fs-2xs)] font-extrabold uppercase tracking-[0.16em] text-[var(--gold1)]">
                         Drag &amp; Drop Storage Vault
                       </div>
                       <h3 className="text-lg sm:text-xl font-extrabold text-white">
@@ -994,7 +953,7 @@ export function ProfileView({
                               setInvFilter(id);
                               setSlotFilter(null);
                             }}
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                            className={`px-3 py-1 rounded-full text-[length:var(--fs-2xs)] font-bold cursor-pointer whitespace-nowrap ${
                               invFilter === id && !slotFilter
                                 ? 'gold-fill'
                                 : 'text-white/60 hover:text-white'
@@ -1036,7 +995,7 @@ export function ProfileView({
                           await handleBoxMove('to_bag', payload.item, 1);
                         }
                       }}
-                      className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col min-h-[280px] max-h-[58vh] transition-colors ${
+                      className={`rounded-2xl border p-4 sm:p-4 flex flex-col min-h-[280px] max-h-[58vh] transition-colors ${
                         bagBoxDropActive
                           ? 'bg-[var(--gold2)]/12 border-2 border-dashed border-[var(--gold1)]'
                           : 'bg-[#000000] border-white/[0.07]'
@@ -1045,7 +1004,7 @@ export function ProfileView({
                       <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
                         <div>
                           <div className="text-xs font-extrabold text-white">Carried Bag</div>
-                          <div className="text-[11px] text-white/45">
+                          <div className="text-[length:var(--fs-2xs)] text-white/45">
                             Ready to equip or use · Drag from Chest to withdraw
                           </div>
                         </div>
@@ -1082,9 +1041,9 @@ export function ProfileView({
                                   setBoxDragItem(null);
                                   setChestBoxDropActive(false);
                                 }}
-                                className="rounded-xl bg-white/[0.03] hover:bg-white/[0.055] border border-white/[0.07] p-2.5 flex items-center justify-between gap-2.5 cursor-grab active:cursor-grabbing"
+                                className="rounded-xl bg-white/[0.03] hover:bg-white/[0.055] border border-white/[0.07] p-3 flex items-center justify-between gap-3 cursor-grab active:cursor-grabbing"
                               >
-                                <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="flex items-center gap-3 min-w-0">
                                   <ShopItemArtwork
                                     item={{
                                       id: stack.id,
@@ -1096,22 +1055,22 @@ export function ProfileView({
                                     className="w-10 h-10 shrink-0"
                                   />
                                   <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex items-center gap-2">
                                       <span className="text-xs font-bold text-white truncate">
                                         {stack.name}
                                       </span>
-                                      <span className="text-[11px] font-extrabold text-[var(--gold1)] tabular-nums shrink-0">
+                                      <span className="text-[length:var(--fs-2xs)] font-extrabold text-[var(--gold1)] tabular-nums shrink-0">
                                         ×{stack.qty}
                                       </span>
                                     </div>
-                                    <div className="text-[10px] text-white/45 capitalize truncate">
+                                    <div className="text-[length:var(--fs-2xs)] text-white/45 capitalize truncate">
                                       {stack.rarity}
                                       {resolvedSlot ? ` · ${SLOT_META[resolvedSlot]?.label ?? resolvedSlot}` : ''}
                                     </div>
                                   </div>
                                 </div>
 
-                                <div className="flex items-center gap-1.5 shrink-0">
+                                <div className="flex items-center gap-2 shrink-0">
                                   {canEquip && (
                                     <button
                                       type="button"
@@ -1119,7 +1078,7 @@ export function ProfileView({
                                       onClick={() =>
                                         handleItemAction(equipKey, () => onEquipItem(stack, resolvedSlot!))
                                       }
-                                      className="px-2.5 py-1 rounded-lg bg-[var(--gold2)]/20 hover:bg-[var(--gold2)]/30 border border-[var(--gold1)]/35 text-[11px] font-bold text-[var(--gold1)] cursor-pointer disabled:opacity-50"
+                                      className="px-3 py-1 rounded-lg bg-[var(--gold2)]/20 hover:bg-[var(--gold2)]/30 border border-[var(--gold1)]/35 text-[length:var(--fs-2xs)] font-bold text-[var(--gold1)] cursor-pointer disabled:opacity-50"
                                     >
                                       {busyKeys.has(equipKey) ? '...' : 'Equip'}
                                     </button>
@@ -1129,7 +1088,7 @@ export function ProfileView({
                                       type="button"
                                       disabled={busyKeys.has(useKey)}
                                       onClick={() => handleItemAction(useKey, () => onUseItem(stack))}
-                                      className="px-2.5 py-1 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] text-[11px] font-bold text-white cursor-pointer disabled:opacity-50"
+                                      className="px-3 py-1 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] text-[length:var(--fs-2xs)] font-bold text-white cursor-pointer disabled:opacity-50"
                                     >
                                       Use
                                     </button>
@@ -1141,7 +1100,7 @@ export function ProfileView({
                                         disabled={movingThis}
                                         onClick={() => void handleBoxMove('to_chest', stack, 1)}
                                         title="Store 1 in Adventure Chest"
-                                        className="px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-bold text-white/85 cursor-pointer disabled:opacity-50"
+                                        className="px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[length:var(--fs-2xs)] font-bold text-white/85 cursor-pointer disabled:opacity-50"
                                       >
                                         {movingThis ? '...' : 'Chest →'}
                                       </button>
@@ -1151,7 +1110,7 @@ export function ProfileView({
                                           disabled={movingThis}
                                           onClick={() => void handleBoxMove('to_chest', stack, stack.qty)}
                                           title="Store full stack in Adventure Chest"
-                                          className="px-2 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.12] text-[10px] font-bold text-white/65 cursor-pointer disabled:opacity-50"
+                                          className="px-2 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.12] text-[length:var(--fs-2xs)] font-bold text-white/65 cursor-pointer disabled:opacity-50"
                                         >
                                           All
                                         </button>
@@ -1185,7 +1144,7 @@ export function ProfileView({
                           await handleBoxMove('to_chest', payload.item, 1);
                         }
                       }}
-                      className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col min-h-[280px] max-h-[58vh] transition-colors ${
+                      className={`rounded-2xl border p-4 sm:p-4 flex flex-col min-h-[280px] max-h-[58vh] transition-colors ${
                         chestBoxDropActive
                           ? 'bg-[var(--gold2)]/12 border-2 border-dashed border-[var(--gold1)]'
                           : 'bg-[#000000] border-white/[0.07]'
@@ -1194,7 +1153,7 @@ export function ProfileView({
                       <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
                         <div>
                           <div className="text-xs font-extrabold text-[var(--gold1)]">Adventure Chest</div>
-                          <div className="text-[11px] text-white/45">
+                          <div className="text-[length:var(--fs-2xs)] text-white/45">
                             Safe vault storage · Drag items from Bag to deposit
                           </div>
                         </div>
@@ -1227,9 +1186,9 @@ export function ProfileView({
                                   setBoxDragItem(null);
                                   setBagBoxDropActive(false);
                                 }}
-                                className="rounded-xl bg-white/[0.03] hover:bg-white/[0.055] border border-white/[0.07] p-2.5 flex items-center justify-between gap-2.5 cursor-grab active:cursor-grabbing"
+                                className="rounded-xl bg-white/[0.03] hover:bg-white/[0.055] border border-white/[0.07] p-3 flex items-center justify-between gap-3 cursor-grab active:cursor-grabbing"
                               >
-                                <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="flex items-center gap-3 min-w-0">
                                   <ShopItemArtwork
                                     item={{
                                       id: stack.id,
@@ -1241,15 +1200,15 @@ export function ProfileView({
                                     className="w-10 h-10 shrink-0"
                                   />
                                   <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex items-center gap-2">
                                       <span className="text-xs font-bold text-white truncate">
                                         {stack.name}
                                       </span>
-                                      <span className="text-[11px] font-extrabold text-[var(--gold1)] tabular-nums shrink-0">
+                                      <span className="text-[length:var(--fs-2xs)] font-extrabold text-[var(--gold1)] tabular-nums shrink-0">
                                         ×{stack.qty}
                                       </span>
                                     </div>
-                                    <div className="text-[10px] text-white/45 capitalize truncate">
+                                    <div className="text-[length:var(--fs-2xs)] text-white/45 capitalize truncate">
                                       {stack.rarity}
                                       {resolvedSlot ? ` · ${SLOT_META[resolvedSlot]?.label ?? resolvedSlot}` : ''}
                                     </div>
@@ -1257,13 +1216,13 @@ export function ProfileView({
                                 </div>
 
                                 {onTransferAdventureBox && (
-                                  <div className="flex items-center gap-1.5 shrink-0">
+                                  <div className="flex items-center gap-2 shrink-0">
                                     <button
                                       type="button"
                                       disabled={movingThis}
                                       onClick={() => void handleBoxMove('to_bag', stack, 1)}
                                       title="Move 1 back to Bag"
-                                      className="px-2.5 py-1 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-[11px] font-bold text-white cursor-pointer disabled:opacity-50"
+                                      className="px-3 py-1 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-[length:var(--fs-2xs)] font-bold text-white cursor-pointer disabled:opacity-50"
                                     >
                                       {movingThis ? '...' : '← Bag'}
                                     </button>
@@ -1273,7 +1232,7 @@ export function ProfileView({
                                         disabled={movingThis}
                                         onClick={() => void handleBoxMove('to_bag', stack, stack.qty)}
                                         title="Withdraw full stack"
-                                        className="px-2 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.12] text-[10px] font-bold text-white/70 cursor-pointer disabled:opacity-50"
+                                        className="px-2 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.12] text-[length:var(--fs-2xs)] font-bold text-white/70 cursor-pointer disabled:opacity-50"
                                       >
                                         All
                                       </button>
@@ -1319,12 +1278,12 @@ export function ProfileView({
                     <span className="w-10 h-1 rounded-full bg-white/20" aria-hidden="true" />
                   </div>
                   <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-3">
                       <span className="w-8 h-8 rounded-full bg-[var(--surface)] border border-[var(--gold2)]/40 flex items-center justify-center text-[var(--gold-ink)]">
                         <GoldIcon name={metaSlot.icon} className="w-4 h-4" />
                       </span>
                       <div>
-                        <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--gold-ink)]">
+                        <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--gold-ink)]">
                           Choose Gear For
                         </div>
                         <h3 className="text-lg font-extrabold leading-tight">{metaSlot.label}</h3>
@@ -1341,7 +1300,7 @@ export function ProfileView({
                   </div>
 
                   {eq && (
-                    <div className="rounded-2xl bg-[var(--surface)] border border-[var(--gold2)]/45 p-3.5 flex items-center justify-between gap-3">
+                    <div className="rounded-2xl bg-[var(--surface)] border border-[var(--gold2)]/45 p-4 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
                         <ShopItemArtwork
                           item={{
@@ -1354,7 +1313,7 @@ export function ProfileView({
                           className="w-11 h-11 shrink-0"
                         />
                         <div className="min-w-0">
-                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--gold1)]">
+                          <div className="text-[length:var(--fs-2xs)] font-extrabold uppercase tracking-wider text-[var(--gold1)]">
                             Currently Equipped
                           </div>
                           <div className="text-sm font-bold truncate">{eq.name}</div>
@@ -1367,7 +1326,7 @@ export function ProfileView({
                           await handleItemAction(`unequip:${pickerSlot}`, () => onUnequipSlot(pickerSlot));
                           setPickerSlot(null);
                         }}
-                        className="btn-outline-gold px-3 py-1.5 text-xs cursor-pointer shrink-0"
+                        className="btn-outline-gold px-3 py-2 text-xs cursor-pointer shrink-0"
                       >
                         {busyKeys.has(`unequip:${pickerSlot}`) ? '...' : 'Unequip'}
                       </button>
@@ -1375,7 +1334,7 @@ export function ProfileView({
                   )}
 
                   <div className="space-y-2 max-h-[48vh] overflow-y-auto pr-1">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
+                    <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--muted)]">
                       Compatible in Inventory ({candidates.length})
                     </div>
                     {candidates.length === 0 ? (
@@ -1390,7 +1349,7 @@ export function ProfileView({
                               setPickerSlot(null);
                               onOpenShop();
                             }}
-                            className="btn-outline-gold px-3.5 py-1.5 text-xs cursor-pointer"
+                            className="btn-outline-gold px-4 py-2 text-xs cursor-pointer"
                           >
                             Browse Shop →
                           </button>
@@ -1420,7 +1379,7 @@ export function ProfileView({
                               <div className="min-w-0">
                                 <div className="font-bold text-sm truncate">{cand.name}</div>
                                 {deltas.length > 0 ? (
-                                  <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] font-extrabold uppercase tabular-nums">
+                                  <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[length:var(--fs-2xs)] font-extrabold uppercase tabular-nums">
                                     {deltas.map((d) => (
                                       <span
                                         key={d.stat}
@@ -1437,7 +1396,7 @@ export function ProfileView({
                                     ))}
                                   </div>
                                 ) : (
-                                  <div className="text-[11px] text-[var(--muted)] capitalize">
+                                  <div className="text-[length:var(--fs-2xs)] text-[var(--muted)] capitalize">
                                     {cand.rarity}
                                   </div>
                                 )}
@@ -1450,7 +1409,7 @@ export function ProfileView({
                                 await handleItemAction(equipKey, () => onEquipItem(cand, pickerSlot));
                                 setPickerSlot(null);
                               }}
-                              className="btn-gold px-3.5 py-1.5 text-xs cursor-pointer shrink-0"
+                              className="btn-gold px-4 py-2 text-xs cursor-pointer shrink-0"
                             >
                               {busyKeys.has(equipKey) ? '...' : eq ? 'Swap' : 'Equip'}
                             </button>
@@ -1488,17 +1447,17 @@ export function ProfileView({
           {state.signedIn ? (
             topControls(false)
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={onBack}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-xs font-bold text-[var(--ink)] cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-xs font-bold text-[var(--ink)] cursor-pointer transition-colors"
                 >
                   <GoldIcon name="back" className="w-3.5 h-3.5 text-[var(--gold-ink)]" />
                   Back
                 </button>
-                <span className="px-3 py-1 rounded-full bg-[var(--surface)] border border-[var(--gold2)]/35 text-[11px] font-bold text-[var(--gold-ink)] inline-flex items-center gap-1.5">
+                <span className="px-3 py-1 rounded-full bg-[var(--surface)] border border-[var(--gold2)]/35 text-[length:var(--fs-2xs)] font-bold text-[var(--gold-ink)] inline-flex items-center gap-2">
                   <GoldIcon name="sliders" className="w-3.5 h-3.5" />
                   App Settings
                 </span>
@@ -1507,7 +1466,7 @@ export function ProfileView({
                 <button
                   type="button"
                   onClick={() => onChangeSubTab('style')}
-                  className="px-3.5 py-1.5 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-xs font-bold text-[var(--ink)] cursor-pointer whitespace-nowrap"
+                  className="px-4 py-2 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-xs font-bold text-[var(--ink)] cursor-pointer whitespace-nowrap"
                 >
                   Try Style Studio
                 </button>
@@ -1515,7 +1474,7 @@ export function ProfileView({
                   <button
                     type="button"
                     onClick={onOpenLogin}
-                    className="btn-gold px-4 py-1.5 text-xs cursor-pointer whitespace-nowrap"
+                    className="btn-gold px-4 py-2 text-xs cursor-pointer whitespace-nowrap"
                   >
                     Sign in
                   </button>
@@ -1551,7 +1510,7 @@ export function ProfileView({
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <label className="btn-outline-gold px-3 py-1.5 text-xs cursor-pointer whitespace-nowrap">
+                    <label className="btn-outline-gold px-3 py-2 text-xs cursor-pointer whitespace-nowrap">
                       Upload
                       <input
                         type="file"
@@ -1564,7 +1523,7 @@ export function ProfileView({
                       type="button"
                       disabled={busyAction}
                       onClick={() => onUpdateMedia('pfp', null)}
-                      className="px-3 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--border-soft)] text-xs font-bold text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+                      className="px-3 py-2 rounded-full bg-[var(--surface)] border border-[var(--border-soft)] text-xs font-bold text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
                     >
                       Clear
                     </button>
@@ -1578,7 +1537,7 @@ export function ProfileView({
                     onChange={(e) => setPfpDraft(e.target.value)}
                     placeholder="https://..."
                     aria-label="Profile Picture URL"
-                    className="flex-1 px-3.5 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--border-soft)] text-xs text-[var(--ink)]"
+                    className="flex-1 px-4 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--border-soft)] text-xs text-[var(--ink)]"
                   />
                   <button
                     type="button"
@@ -1622,7 +1581,7 @@ export function ProfileView({
                     <div className="text-xs text-[var(--muted)]">Header backdrop artwork</div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <label className="btn-outline-gold px-3 py-1.5 text-xs cursor-pointer whitespace-nowrap">
+                    <label className="btn-outline-gold px-3 py-2 text-xs cursor-pointer whitespace-nowrap">
                       Upload
                       <input
                         type="file"
@@ -1635,7 +1594,7 @@ export function ProfileView({
                       type="button"
                       disabled={busyAction}
                       onClick={() => onUpdateMedia('banner', null)}
-                      className="px-3 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--border-soft)] text-xs font-bold text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+                      className="px-3 py-2 rounded-full bg-[var(--surface)] border border-[var(--border-soft)] text-xs font-bold text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
                     >
                       Clear
                     </button>
@@ -1649,7 +1608,7 @@ export function ProfileView({
                     onChange={(e) => setBannerDraft(e.target.value)}
                     placeholder="https://..."
                     aria-label="Profile Banner URL"
-                    className="flex-1 px-3.5 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--border-soft)] text-xs text-[var(--ink)]"
+                    className="flex-1 px-4 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--border-soft)] text-xs text-[var(--ink)]"
                   />
                   <button
                     type="button"
@@ -1680,7 +1639,7 @@ export function ProfileView({
                         className="w-full h-full object-cover"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
-                      <span className="absolute bottom-1 left-2 right-1 text-[10px] font-bold text-white truncate">
+                      <span className="absolute bottom-1 left-2 right-1 text-[length:var(--fs-2xs)] font-bold text-white truncate">
                         {preset.name}
                       </span>
                     </button>
@@ -1718,7 +1677,7 @@ export function ProfileView({
                   />
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <label htmlFor="set-bio" className="block text-sm font-semibold">
                     Bio
                   </label>
@@ -1750,7 +1709,7 @@ export function ProfileView({
                   }}
                   className="btn-gold px-4 py-2 text-xs cursor-pointer disabled:opacity-50"
                 >
-                  {savingProfileText ? 'Saving...' : 'Save Profile Text'}
+                  {savingProfileText ? 'Saving…' : 'Save changes'}
                 </button>
                   </>
                 )}
@@ -1772,7 +1731,7 @@ export function ProfileView({
                 <div className="flex items-center justify-between gap-4 pt-2 border-t border-[var(--border-soft)]">
                   <div>
                     <div className="text-sm font-semibold text-[var(--ink)]">Floating bottom bar</div>
-                    <div className="text-[11px] text-[var(--muted)]">
+                    <div className="text-[length:var(--fs-2xs)] text-[var(--muted)]">
                       Float mobile navigation pill and hide on scroll; turn off for a fixed bottom dock.
                     </div>
                   </div>
@@ -1803,7 +1762,7 @@ export function ProfileView({
                     ? 'Your character inventory, currency, quests, and standings stay synced with your WhatsApp hunter account.'
                     : 'Sign in with your WhatsApp hunter account to sync your character, inventory, quests, and profile customization.'}
                 </p>
-                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <div className="flex flex-wrap items-center gap-3 pt-1">
                   {state.signedIn ? (
                     <button
                       type="button"
@@ -1877,9 +1836,9 @@ export function ProfileView({
               {firebaseUser && !firebaseUser.isAnonymous ? (
                 <div
                   role="status"
-                  className="rounded-2xl bg-[var(--panel2)] border border-[var(--border-soft)] p-3.5 flex flex-wrap items-start justify-between gap-3"
+                  className="rounded-2xl bg-[var(--panel2)] border border-[var(--border-soft)] p-4 flex flex-wrap items-start justify-between gap-3"
                 >
-                  <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="flex items-start gap-3 min-w-0">
                     <ShieldCheck className="w-4 h-4 text-[var(--gold-ink)] shrink-0 mt-0.5" aria-hidden="true" />
                     <div className="text-xs leading-relaxed">
                       <div className="font-bold text-[var(--ink)]">
@@ -1899,9 +1858,9 @@ export function ProfileView({
                     onClick={() => {
                       void signOutFirebase()
                         .then(() => onToast('Signed out of Google Cloud Chat.'))
-                        .catch(() => onToast('Unable to sign out right now.'));
+                        .catch(() => onToast('Couldn’t sign out right now. Check your connection and try again.'));
                     }}
-                    className="btn-outline-gold px-3 py-1.5 text-[11px] font-bold cursor-pointer shrink-0"
+                    className="btn-outline-gold px-3 py-2 text-[length:var(--fs-2xs)] font-bold cursor-pointer shrink-0"
                   >
                     Sign out
                   </button>
@@ -1910,9 +1869,9 @@ export function ProfileView({
                 <div
                   role="note"
                   aria-label="Anonymous chat storage warning"
-                  className="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-3.5 space-y-2.5"
+                  className="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-4 space-y-3"
                 >
-                  <div className="flex items-start gap-2.5">
+                  <div className="flex items-start gap-3">
                     <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
                     <div className="text-xs leading-relaxed">
                       <div className="font-bold text-amber-300">
@@ -1941,7 +1900,7 @@ export function ProfileView({
                             onToast(msg);
                           });
                       }}
-                      className="btn-outline-gold px-3 py-1.5 text-[11px] font-bold cursor-pointer"
+                      className="btn-outline-gold px-3 py-2 text-[length:var(--fs-2xs)] font-bold cursor-pointer"
                     >
                       Optional: Sign in with Google
                     </button>
@@ -1949,11 +1908,11 @@ export function ProfileView({
                 </div>
               )}
 
-              <div className="space-y-3.5">
+              <div className="space-y-4">
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <div className="text-sm font-semibold text-[var(--ink)]">Allow Private DMs</div>
-                    <div className="text-[11px] text-[var(--muted)]">
+                    <div className="text-[length:var(--fs-2xs)] text-[var(--muted)]">
                       When off, random hunters see that your DMs are closed.
                     </div>
                   </div>
@@ -2082,7 +2041,7 @@ export function ProfileView({
               aria-labelledby="notifications-blocked-heading"
               className="rounded-3xl bg-[var(--card)] border border-[var(--border-soft)] p-5 space-y-4 flex flex-col justify-between"
             >
-              <div className="space-y-3.5">
+              <div className="space-y-4">
                 <div>
                   <h2 id="notifications-blocked-heading" className="text-lg font-extrabold text-[var(--ink)]">
                     Notifications &amp; Blocked List
@@ -2092,12 +2051,12 @@ export function ProfileView({
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-[var(--panel2)] border border-[var(--border-soft)] p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="rounded-2xl bg-[var(--panel2)] border border-[var(--border-soft)] p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="text-xs font-bold text-[var(--ink)]">
                       System Alerts ({notifPerm === 'unsupported' ? 'Unsupported' : notifPerm})
                     </div>
-                    <div className="text-[11px] text-[var(--muted)]">
+                    <div className="text-[length:var(--fs-2xs)] text-[var(--muted)]">
                       {notifPerm === 'granted'
                         ? 'Outside-of-app alerts are active on this device.'
                         : 'Allow browser permission for background alerts.'}
@@ -2115,7 +2074,7 @@ export function ProfileView({
                             onToast('Outside-of-app notifications enabled.');
                           }
                         }}
-                        className="btn-gold px-3 py-1.5 text-[11px] cursor-pointer"
+                        className="btn-gold px-3 py-2 text-[length:var(--fs-2xs)] cursor-pointer"
                       >
                         Enable Alerts
                       </button>
@@ -2131,7 +2090,7 @@ export function ProfileView({
                             url: '/chat',
                           });
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-[var(--surface)] hover:bg-[var(--card-hover)] text-[11px] font-semibold text-[var(--ink)] cursor-pointer"
+                        className="px-3 py-2 rounded-xl bg-[var(--surface)] hover:bg-[var(--card-hover)] text-[length:var(--fs-2xs)] font-semibold text-[var(--ink)] cursor-pointer"
                       >
                         Test Alert
                       </button>
@@ -2169,7 +2128,7 @@ export function ProfileView({
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[var(--border-soft)]">
+                <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[var(--border-soft)]">
                   {(
                     [
                       ['notifyDms', 'DM Alerts'],
@@ -2197,17 +2156,17 @@ export function ProfileView({
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-[var(--border-soft)] space-y-2.5">
+              <div className="pt-4 border-t border-[var(--border-soft)] space-y-3">
                 <div className="flex items-center justify-between text-xs font-bold text-[var(--ink)]">
                   <span>Blocked Hunters ({blockedUsers.length})</span>
-                  <span className="text-[11px] font-normal text-[var(--muted)]">
+                  <span className="text-[length:var(--fs-2xs)] font-normal text-[var(--muted)]">
                     Owners &amp; Mods are protected
                   </span>
                 </div>
                 {blockedUsers.length === 0 ? (
                   <p className="text-xs text-[var(--muted)]">No blocked hunters.</p>
                 ) : (
-                  <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                  <div className="max-h-36 overflow-y-auto space-y-2 pr-1">
                     {blockedUsers.map((entry) => (
                       <div
                         key={entry.uid}
@@ -2227,13 +2186,13 @@ export function ProfileView({
                               onToast(`Unblocked ${entry.displayName}.`);
                             } catch (err) {
                               onToast(
-                                err instanceof Error ? err.message : 'Unable to unblock hunter.'
+                                err instanceof Error ? err.message : 'Couldn’t unblock hunter. Check your connection and try again.'
                               );
                             } finally {
                               setUnblockingUid(null);
                             }
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-[var(--surface)] hover:bg-[var(--card-hover)] text-[11px] font-bold text-[var(--ink)] cursor-pointer disabled:opacity-50"
+                          className="px-3 py-1 rounded-lg bg-[var(--surface)] hover:bg-[var(--card-hover)] text-[length:var(--fs-2xs)] font-bold text-[var(--ink)] cursor-pointer disabled:opacity-50"
                         >
                           {unblockingUid === entry.uid ? '...' : 'Unblock'}
                         </button>
@@ -2250,7 +2209,7 @@ export function ProfileView({
             aria-label="Astral Fantasy Brand"
             className="rounded-3xl bg-[var(--card)] border border-[var(--border-soft)] p-5 flex flex-wrap items-center justify-between gap-4"
           >
-            <div className="flex items-center gap-3.5">
+            <div className="flex items-center gap-4">
               <AstralBrandMark className="w-11 h-11 shrink-0" />
               <div>
                 <div className="font-display text-base font-black text-[var(--ink)] tracking-tight">

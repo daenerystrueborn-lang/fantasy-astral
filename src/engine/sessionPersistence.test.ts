@@ -223,3 +223,36 @@ test('extractAuthTokenFromPayload reads token/sessionToken/accessToken and rejec
   assert.equal(extractAuthTokenFromPayload({ token: 'bad\r\ninjection123' }), null);
   assert.equal(extractAuthTokenFromPayload(null), null);
 });
+
+import {
+  clearStoredSessionToken,
+  readStoredSessionToken,
+  STORED_SESSION_TOKEN_KEY,
+  writeStoredSessionToken,
+} from './sessionPersistence.ts';
+
+function memoryStorage() {
+  const map = new Map<string, string>();
+  return {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => void map.set(k, v),
+    removeItem: (k: string) => void map.delete(k),
+  };
+}
+
+test('stored session token survives write/read and is removed on clear', () => {
+  const store = memoryStorage();
+  assert.equal(readStoredSessionToken(store), null);
+  writeStoredSessionToken('  tok_abcdefgh12345  ', store);
+  assert.equal(store.getItem(STORED_SESSION_TOKEN_KEY), 'tok_abcdefgh12345');
+  assert.equal(readStoredSessionToken(store), 'tok_abcdefgh12345');
+  clearStoredSessionToken(store);
+  assert.equal(readStoredSessionToken(store), null);
+});
+
+test('stored session token rejects invalid values', () => {
+  const store = memoryStorage();
+  writeStoredSessionToken('short', store);
+  writeStoredSessionToken('bad\nvalue12345', store);
+  assert.equal(readStoredSessionToken(store), null);
+});

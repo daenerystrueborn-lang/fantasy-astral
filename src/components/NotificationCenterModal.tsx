@@ -77,18 +77,18 @@ export function NotificationCenterModal({
             <GoldIcon name="bell" className="w-4 h-4 text-[var(--gold-ink)]" />
             <h2 className="text-base font-extrabold text-[var(--ink)]">Notifications</h2>
             {unreadCount > 0 && (
-              <span className="px-2 py-0.5 rounded-full gold-fill text-[10px] font-extrabold tabular-nums">
+              <span className="px-2 py-[var(--sp-0)] rounded-full gold-fill text-[length:var(--fs-2xs)] font-extrabold tabular-nums">
                 {unreadCount} new
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {unreadCount > 0 && (
               <button
                 type="button"
                 onClick={onMarkAllRead}
-                className="px-2.5 py-1 rounded-lg bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-[11px] font-bold text-[var(--gold-ink)] cursor-pointer"
+                className="px-3 py-1 rounded-lg bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-[length:var(--fs-2xs)] font-bold text-[var(--gold-ink)] cursor-pointer"
               >
                 Mark all read
               </button>
@@ -97,7 +97,7 @@ export function NotificationCenterModal({
               <button
                 type="button"
                 onClick={onClearAll}
-                className="px-2.5 py-1 rounded-lg bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+                className="px-3 py-1 rounded-lg bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-[length:var(--fs-2xs)] font-semibold text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
               >
                 Clear
               </button>
@@ -114,12 +114,12 @@ export function NotificationCenterModal({
         </div>
 
         {(perm === 'default' || !browserNotificationsEnabled) && perm !== 'unsupported' && (
-          <div className="rounded-2xl bg-[var(--panel2)] border border-[var(--border-soft)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="rounded-2xl bg-[var(--panel2)] border border-[var(--border-soft)] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-bold text-[var(--ink)]">
                 Background Push Alerts
               </div>
-              <div className="text-[11px] text-[var(--muted)]">
+              <div className="text-[length:var(--fs-2xs)] text-[var(--muted)]">
                 Get pinged for DMs, @mentions, and guild messages outside the app.
               </div>
             </div>
@@ -130,7 +130,7 @@ export function NotificationCenterModal({
                 setPerm(next);
                 onEnableBrowserNotifications();
               }}
-              className="btn-gold px-3 py-1.5 text-[11px] cursor-pointer whitespace-nowrap"
+              className="btn-gold px-3 py-2 text-[length:var(--fs-2xs)] cursor-pointer whitespace-nowrap"
             >
               Enable Alerts
             </button>
@@ -139,7 +139,7 @@ export function NotificationCenterModal({
 
         <div className="max-h-[55vh] overflow-y-auto space-y-2 pr-1">
           {notifications.length === 0 ? (
-            <div className="rounded-2xl bg-[var(--surface)] border border-[var(--border-soft)] p-7 text-center space-y-2.5">
+            <div className="rounded-2xl bg-[var(--surface)] border border-[var(--border-soft)] p-7 text-center space-y-3">
               <div className="w-10 h-10 rounded-full bg-[var(--panel2)] border border-[var(--border-soft)] mx-auto flex items-center justify-center text-[var(--gold-ink)]">
                 <GoldIcon name="bell" className="w-5 h-5" />
               </div>
@@ -154,7 +154,7 @@ export function NotificationCenterModal({
                 key={n.id}
                 type="button"
                 onClick={() => onSelectNotification(n)}
-                className={`w-full text-left rounded-2xl border px-3.5 py-3 flex items-start gap-3 cursor-pointer transition-colors ${
+                className={`w-full text-left rounded-2xl border px-4 py-3 flex items-start gap-3 cursor-pointer transition-colors ${
                   n.read
                     ? 'bg-[var(--surface)]/70 hover:bg-[var(--card-hover)] border-[var(--border-soft)]'
                     : 'bg-[var(--surface)] hover:bg-[var(--card-hover)] border-[var(--gold2)]/45'
@@ -178,12 +178,12 @@ export function NotificationCenterModal({
                   )}
                 </span>
 
-                <span className="flex-1 min-w-0 space-y-0.5">
+                <span className="flex-1 min-w-0 space-y-[var(--sp-0)]">
                   <span className="flex items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-[var(--ink)] truncate">
                       {n.title}
                     </span>
-                    <span className="text-[10px] text-[var(--muted)] tabular-nums shrink-0">
+                    <span className="text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums shrink-0">
                       {formatDiscordCompactTime(n.createdAtMs)}
                     </span>
                   </span>
@@ -205,7 +205,7 @@ export function NotificationCenterModal({
               onClose();
               onOpenNotificationSettings();
             }}
-            className="text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer inline-flex items-center gap-1.5"
+            className="text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer inline-flex items-center gap-2"
           >
             <GoldIcon name="sliders" className="w-3.5 h-3.5 text-[var(--gold-ink)]" />
             <span>Notification Settings</span>
@@ -217,7 +217,7 @@ export function NotificationCenterModal({
               onClose();
               onOpenRanks();
             }}
-            className="text-xs font-bold text-[var(--gold-ink)] hover:underline cursor-pointer inline-flex items-center gap-1.5"
+            className="text-xs font-bold text-[var(--gold-ink)] hover:underline cursor-pointer inline-flex items-center gap-2"
           >
             <GoldIcon name="trophy" className="w-3.5 h-3.5" />
             <span>Leaderboard →</span>

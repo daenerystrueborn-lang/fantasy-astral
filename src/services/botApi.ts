@@ -31,6 +31,7 @@ import { resolveAppApiUrl } from '../engine/apiBase';
 import {
   buildClientCsrfHeaders,
   extractAuthTokenFromPayload,
+  readStoredSessionToken,
   type SessionProbeStatus,
 } from '../engine/sessionPersistence';
 import {
@@ -39,6 +40,24 @@ import {
   loadNativeSessionToken,
   saveNativeSessionToken,
 } from './nativeSession';
+import {
+  adoptRestoredToken,
+  ensureNativeSessionRestored,
+  getAuthToken,
+  hasAuthToken,
+  setAuthToken,
+} from './botSession';
+
+export * from './botGuildApi';
+export { invalidateBotWorldCache, invalidateCharactersAndSeasonCache, setUnauthorizedHandler } from './botHttp';
+export {
+  ensureNativeSessionRestored,
+  flushSessionToDisk,
+  getAuthToken,
+  hasAuthToken,
+  installSessionLifecycleFlush,
+  setAuthToken,
+} from './botSession';
 import {
   cleanServerText,
   isSafeImageUrl,
@@ -50,15 +69,9 @@ import {
   type PlayerState,
   type QuestProgressItem,
 } from '../engine/gameRules';
+import { mapCharacterRecord, mapPlayerToPatch, mapQuestsPayload, mapGuildSummary, mapGuildBoardData } from './botMappers';
+import { ApiRequestError, cleanBaseUrl, PUBLIC_FRESH_TTL_MS, PUBLIC_STALE_TTL_MS, invalidateBotWorldCache, invalidateCharactersAndSeasonCache, getCachedPublicPlayer, setCachedPublicPlayer, handleDirectUnauthorized, apiRequest } from './botHttp';
 
-class ApiRequestError extends Error {
-  status?: number;
-  constructor(message: string, status?: number) {
-    super(message);
-    this.name = 'ApiRequestError';
-    this.status = status;
-  }
-}
 
 export interface LookupAccountResult {
   handle: string;
@@ -90,469 +103,6 @@ export interface LiveBotSyncResult {
   error?: string;
 }
 
-let sessionToken: string | null = null;
-let tokenGeneration = 0;
-let nativeRestoreDone = false;
-let nativeRestorePromise: Promise<void> | null = null;
-
-export function getAuthToken(): string | null {
-  return sessionToken;
-}
-
-export function setAuthToken(
-  next: string | null,
-  options?: { skipNativeClear?: boolean }
-): void {
-  tokenGeneration += 1;
-  nativeRestoreDone = true;
-  sessionToken = next ? String(next) : null;
-  if (!sessionToken && !options?.skipNativeClear) {
-    void clearNativeSessionToken();
-  }
-}
-
-export function hasAuthToken(): boolean {
-  return Boolean(sessionToken);
-}
-
-export async function ensureNativeSessionRestored(): Promise<void> {
-  if (nativeRestoreDone || sessionToken) {
-    nativeRestoreDone = true;
-    return;
-  }
-  if (!nativeRestorePromise) {
-    const startGen = tokenGeneration;
-    nativeRestorePromise = loadNativeSessionToken()
-      .then((restored) => {
-        if (startGen === tokenGeneration && !sessionToken && restored) {
-          sessionToken = restored;
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        nativeRestoreDone = true;
-      });
-  }
-  await nativeRestorePromise;
-}
-
-function cleanBaseUrl(baseUrl?: string): string {
-  const candidate = (baseUrl ?? DEFAULT_BOT_API_URL).trim().replace(/\/+$/, '');
-  if (candidate && isValidBotUrl(candidate)) return candidate;
-  return DEFAULT_BOT_API_URL;
-}
-
-function newIdempotencyKey(): string {
-  if (globalThis.crypto?.randomUUID) {
-    return globalThis.crypto.randomUUID();
-  }
-  const bytes = new Uint8Array(16);
-  if (globalThis.crypto?.getRandomValues) {
-    globalThis.crypto.getRandomValues(bytes);
-    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  }
-  throw new Error('Secure random generator is unavailable.');
-}
-
-let unauthorizedHandler: (() => void) | null = null;
-
-export function setUnauthorizedHandler(handler: (() => void) | null): void {
-  unauthorizedHandler = handler;
-}
-
-interface CacheEntry {
-  freshUntil: number;
-  staleUntil: number;
-  data: unknown;
-}
-
-const PUBLIC_FRESH_TTL_MS = 60_000;
-const PUBLIC_STALE_TTL_MS = 600_000;
-const responseCache = new Map<string, CacheEntry>();
-const inFlightGets = new Map<string, Promise<unknown>>();
-
-export function invalidateBotWorldCache(): void {
-  responseCache.clear();
-  inFlightGets.clear();
-  clearPublicPlayerCache();
-}
-
-export function invalidateCharactersAndSeasonCache(baseUrl?: string): void {
-  const prefix = baseUrl ? `${cleanBaseUrl(baseUrl)}:` : '';
-  for (const key of Array.from(responseCache.keys())) {
-    if (
-      (!prefix || key.startsWith(prefix)) &&
-      (key.endsWith(':/season') ||
-        key.endsWith(':/characters') ||
-        key.endsWith(':/spins') ||
-        key.includes(':/characters/'))
-    ) {
-      responseCache.delete(key);
-    }
-  }
-}
-
-async function executeNetworkRequest<T>(
-  base: string,
-  normalizedPath: string,
-  method: string,
-  options: {
-    body?: unknown;
-    auth?: boolean;
-    timeoutMs?: number;
-    idempotencyKey?: string;
-  }
-): Promise<T> {
-  const mutating = !['GET', 'HEAD'].includes(method);
-  const idempKey = mutating ? (options.idempotencyKey ?? newIdempotencyKey()) : undefined;
-  const maxAttempts = !mutating ? 2 : 1;
-
-  if (options.auth !== false) {
-    await ensureNativeSessionRestored();
-  }
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), options.timeoutMs ?? 12_000);
-
-    let res: Response;
-    const targetUrl = resolveAppApiUrl(`/bot-proxy/api${normalizedPath}`);
-    try {
-      res = await fetch(targetUrl, {
-        method,
-        credentials: 'include',
-        signal: controller.signal,
-        headers: {
-          Accept: 'application/json',
-          ...buildClientCsrfHeaders(targetUrl, method),
-          ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
-          ...(options.body !== undefined || mutating ? { 'Content-Type': 'application/json' } : {}),
-          ...(idempKey ? { 'Idempotency-Key': idempKey } : {}),
-          ...(options.auth !== false && sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
-        },
-        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-      });
-    } catch (err) {
-      window.clearTimeout(timer);
-      if (attempt < maxAttempts) {
-        await new Promise((r) => window.setTimeout(r, 350));
-        continue;
-      }
-      if (err instanceof Error && err.name === 'AbortError') {
-        throw new Error('The Bot Server took too long to respond.');
-      }
-      throw new Error('Unable to reach the Bot Server.');
-    }
-    window.clearTimeout(timer);
-
-    if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < maxAttempts) {
-      await new Promise((r) => window.setTimeout(r, 400));
-      continue;
-    }
-
-    const text = await res.text();
-    let data: Record<string, unknown> = {};
-    if (text) {
-      try {
-        data = JSON.parse(text) as Record<string, unknown>;
-      } catch {
-        data = { error: text };
-      }
-    }
-
-    if (!res.ok || data?.ok === false) {
-      if (res.status === 401) {
-        setAuthToken(null);
-        invalidateBotWorldCache();
-        if (options.auth !== false && !normalizedPath.startsWith('/auth/')) {
-          unauthorizedHandler?.();
-        }
-      }
-      const errMsg =
-        typeof data?.error === 'string'
-          ? data.error
-          : typeof data?.message === 'string'
-            ? data.message
-            : `Request failed (${res.status})`;
-      throw new ApiRequestError(errMsg, res.status);
-    }
-
-    return data as T;
-  }
-
-  throw new Error('Unable to reach the Bot Server.');
-}
-
-async function apiRequest<T>(
-  baseUrl: string,
-  path: string,
-  options: {
-    method?: string;
-    body?: unknown;
-    auth?: boolean;
-    timeoutMs?: number;
-    idempotencyKey?: string;
-    cacheTtlMs?: number;
-    staleTtlMs?: number;
-  } = {}
-): Promise<T> {
-  const base = cleanBaseUrl(baseUrl);
-  const method = options.method ?? 'GET';
-  const mutating = !['GET', 'HEAD'].includes(method);
-  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  const cacheKey = `${base}:${normalizedPath}`;
-  const now = Date.now();
-  const freshMs = options.cacheTtlMs ?? 0;
-  const staleMs = options.staleTtlMs ?? (freshMs > 0 ? Math.max(freshMs, PUBLIC_STALE_TTL_MS) : 0);
-
-  if (!mutating && freshMs > 0) {
-    const cached = responseCache.get(cacheKey);
-    if (cached && cached.freshUntil > now) {
-      return cached.data as T;
-    }
-    if (cached && cached.staleUntil > now) {
-      // Stale-while-revalidate: return stale immediately and refresh in background
-      if (!inFlightGets.has(cacheKey)) {
-        const bg = executeNetworkRequest<T>(base, normalizedPath, method, options)
-          .then((freshData) => {
-            responseCache.set(cacheKey, {
-              freshUntil: Date.now() + freshMs,
-              staleUntil: Date.now() + staleMs,
-              data: freshData,
-            });
-            return freshData;
-          })
-          .catch(() => cached.data)
-          .finally(() => {
-            inFlightGets.delete(cacheKey);
-          });
-        inFlightGets.set(cacheKey, bg);
-      }
-      return cached.data as T;
-    }
-  }
-
-  if (!mutating) {
-    const existing = inFlightGets.get(cacheKey);
-    if (existing) {
-      return existing as Promise<T>;
-    }
-  }
-
-  const reqPromise = executeNetworkRequest<T>(base, normalizedPath, method, options)
-    .then((data) => {
-      if (!mutating && freshMs > 0) {
-        responseCache.set(cacheKey, {
-          freshUntil: Date.now() + freshMs,
-          staleUntil: Date.now() + staleMs,
-          data,
-        });
-      }
-      return data;
-    })
-    .finally(() => {
-      if (!mutating) {
-        inFlightGets.delete(cacheKey);
-      }
-    });
-
-  if (!mutating) {
-    inFlightGets.set(cacheKey, reqPromise);
-  }
-
-  return reqPromise;
-}
-
-function mapCharacterRecord(raw: Record<string, any>, apiBase: string): CharacterEntry {
-  const abilityObj = raw.ability && typeof raw.ability === 'object' ? raw.ability : null;
-  const abilityName = cleanServerText(
-    abilityObj?.name ?? (typeof raw.ability === 'string' ? raw.ability : ''),
-    'Unique Trait'
-  );
-  const abilityFlavor = cleanServerText(abilityObj?.flavor ?? raw.abilityFlavor, '');
-  const rarity = cleanServerText(raw.rarity, 'kindled').toLowerCase();
-  const claimed = Boolean(raw.claimed || raw.claimedBy);
-  const locked = Boolean(raw.locked ?? raw.frozen);
-  const unreleased = Boolean(raw.unreleased);
-  const owned = Boolean(raw.owned);
-  const spinsLeft = raw.spinsLeft != null ? safeNumber(raw.spinsLeft, 0) : undefined;
-  return {
-    id: String(raw.id ?? ''),
-    name: cleanServerText(raw.name, 'Character'),
-    emoji: typeof raw.emoji === 'string' ? raw.emoji : undefined,
-    rarity,
-    stars: safeNumber(raw.stars, 3),
-    tag: typeof raw.tag === 'string' ? raw.tag : null,
-    atkType: raw.atkType === 'int' || raw.atkType === 'agi' ? raw.atkType : 'str',
-    atk: raw.statBonuses?.atk != null ? safeNumber(raw.statBonuses.atk, 0) : undefined,
-    def: raw.statBonuses?.def != null ? safeNumber(raw.statBonuses.def, 0) : undefined,
-    agi: raw.statBonuses?.agi != null ? safeNumber(raw.statBonuses.agi, 0) : undefined,
-    ability: abilityName,
-    abilityFlavor,
-    description: cleanServerText(raw.description, ''),
-    image: resolveItemArtUrl(raw.image ?? raw.spinImage ?? raw.infoImage, apiBase),
-    seasonId: typeof raw.seasonId === 'string' ? raw.seasonId : null,
-    characterTier: typeof raw.characterTier === 'string' ? raw.characterTier : null,
-    exclusive: Boolean(raw.exclusive),
-    spinOnly: Boolean(raw.spinOnly),
-    claimed,
-    claimedBy: typeof raw.claimedBy === 'string' ? raw.claimedBy : null,
-    claimedByYou: Boolean(raw.claimedByYou),
-    locked,
-    frozen: Boolean(raw.frozen),
-    unreleased,
-    owned,
-    equipped: Boolean(raw.equipped),
-    spinCurrency: raw.currency === 'solars' ? 'solars' : 'gems',
-    spinCost:
-      raw.cost != null
-        ? safeNumber(raw.cost, 0)
-        : raw.mondPrice != null
-          ? safeNumber(raw.mondPrice, 0)
-          : undefined,
-    spinsLeft,
-    maxSpins: raw.maxSpins != null ? safeNumber(raw.maxSpins, 0) : undefined,
-    canSpin:
-      Boolean(raw.canSpin) &&
-      !claimed &&
-      !locked &&
-      !unreleased &&
-      !owned &&
-      (spinsLeft == null || spinsLeft > 0),
-  };
-}
-
-function mapPlayerToPatch(p: Record<string, any>, apiBase: string): Partial<PlayerState> {
-  const wallet = p.wallet && typeof p.wallet === 'object' ? p.wallet : {};
-  const xpProgress = p.xpProgress && typeof p.xpProgress === 'object' ? p.xpProgress : {};
-  const fameObj = p.fame && typeof p.fame === 'object' ? p.fame : null;
-  const record = p.record && typeof p.record === 'object' ? p.record : {};
-  const statsObj = p.stats && typeof p.stats === 'object' ? p.stats : {};
-  const staminaObj = p.stamina && typeof p.stamina === 'object' ? p.stamina : {};
-
-  const invRaw: Array<Record<string, any>> = Array.isArray(p.inventory) ? p.inventory : [];
-  const inventory: InventoryStack[] = invRaw
-    .filter((item): item is Record<string, any> => Boolean(item && typeof item === 'object'))
-    .map((item) => ({
-      id: String(item.id ?? item.itemId ?? ''),
-      instanceId: item.instanceId ? String(item.instanceId) : item.id ? String(item.id) : undefined,
-      name: cleanServerText(item.name, String(item.id ?? 'Item')),
-      type: cleanServerText(item.type, 'item').toLowerCase(),
-      slot: typeof item.slot === 'string' ? item.slot : null,
-      rarity: cleanServerText(item.rarity, 'common').toLowerCase(),
-      qty: Math.max(1, safeNumber(item.qty ?? item.quantity, 1)),
-      sellPrice:
-        item.sellPrice != null
-          ? safeNumber(item.sellPrice, 0)
-          : item.salePrice != null
-            ? safeNumber(item.salePrice, 0)
-            : null,
-      description: cleanServerText(item.description ?? item.desc, ''),
-      image: resolveItemArtUrl(item.image ?? item.icon, apiBase),
-      statBonuses: item.statBonuses && typeof item.statBonuses === 'object' ? item.statBonuses : null,
-    }));
-
-  const equippedGear: Record<string, InventoryStack | null> = {};
-  if (p.equipment && typeof p.equipment === 'object') {
-    const rawSlots = p.equipment.slots && typeof p.equipment.slots === 'object' ? p.equipment.slots : p.equipment;
-    for (const [slotKey, val] of Object.entries(rawSlots)) {
-      if (val && typeof val === 'object') {
-        const it = val as Record<string, any>;
-        equippedGear[slotKey] = {
-          id: String(it.id ?? ''),
-          instanceId: it.instanceId ? String(it.instanceId) : undefined,
-          name: cleanServerText(it.name, slotKey),
-          type: cleanServerText(it.type, 'gear').toLowerCase(),
-          slot: slotKey,
-          rarity: cleanServerText(it.rarity, 'common').toLowerCase(),
-          qty: 1,
-          image: resolveItemArtUrl(it.image ?? it.icon, apiBase),
-          statBonuses: it.statBonuses && typeof it.statBonuses === 'object' ? it.statBonuses : null,
-        };
-      } else {
-        equippedGear[slotKey] = null;
-      }
-    }
-  }
-
-  return {
-    signedIn: true,
-    needsRegistration: false,
-    uid: typeof p.uid === 'string' ? p.uid : undefined,
-    level: Math.max(1, safeNumber(p.level, 1)),
-    solars: safeNumber(wallet.solars ?? p.solars, 0),
-    gems: safeNumber(wallet.gems ?? p.gems, 0),
-    vault: safeNumber(wallet.vault ?? p.vault, 0),
-    xp: safeNumber(p.xp ?? xpProgress.intoLevel, 0),
-    xpIntoLevel: safeNumber(xpProgress.intoLevel, 0),
-    xpForLevel: Math.max(1, safeNumber(xpProgress.forLevel, 100)),
-    xpToNext: safeNumber(xpProgress.xpToNext, 0),
-    hp: safeNumber(p.hp, 100),
-    maxHp: Math.max(1, safeNumber(p.maxHp, 100)),
-    mp: safeNumber(p.mp, 0),
-    maxMp: Math.max(1, safeNumber(p.maxMp, 100)),
-    stamina: safeNumber(staminaObj.current ?? p.stamina, 0),
-    maxStamina: Math.max(1, safeNumber(staminaObj.max, 100)),
-    fame: safeNumber(fameObj ? fameObj.value : p.fame, 0),
-    fameTitle: fameObj?.tier?.title ? cleanServerText(fameObj.tier.title) : undefined,
-    wins: safeNumber(record.wins ?? p.wins, 0),
-    losses: safeNumber(record.losses ?? p.losses, 0),
-    premiumActive: Boolean(p.premium?.active ?? p.premium),
-    title: typeof p.title === 'string' && p.title.trim() ? cleanServerText(p.title) : undefined,
-    role: typeof p.role === 'string' ? cleanServerText(p.role) : undefined,
-    isMod: Boolean(p.isMod ?? p.mod),
-    isStaff: Boolean(p.isStaff ?? p.staff),
-    isAdmin: Boolean(p.isAdmin ?? p.admin ?? p.isOwner ?? p.owner ?? p.founder),
-    guildId: typeof p.guildId === 'string' ? p.guildId : null,
-    rankTitle: p.rank?.title ? cleanServerText(p.rank.title) : undefined,
-    stats: {
-      str: safeNumber(statsObj.str, 0),
-      agi: safeNumber(statsObj.agi, 0),
-      int: safeNumber(statsObj.int, 0),
-      def: safeNumber(statsObj.def, 0),
-      lck: safeNumber(statsObj.lck, 0),
-    },
-    inventory,
-    equippedGear,
-    seasonXp: safeNumber(p.season?.passXp ?? p.seasonXp, 0),
-    seasonPoints: safeNumber(p.seasonPoints ?? p.season?.points, 0),
-    ownedCharacters: Array.isArray(p.ownedCharacters)
-      ? p.ownedCharacters.map((c: any) => (typeof c === 'string' ? c : String(c?.id ?? ''))).filter(Boolean)
-      : [],
-    equippedCharacter:
-      typeof p.equippedCharacter === 'string'
-        ? p.equippedCharacter
-        : p.equippedCharacter?.id
-          ? String(p.equippedCharacter.id)
-          : null,
-    pfpUrl: (() => {
-      const rawAvatar =
-        p.avatarUrl ?? p.pfpUrl ?? p.pfp ?? p.avatar ?? p.selectedPfp ?? p.profile?.avatarUrl;
-      return typeof rawAvatar === 'string' && rawAvatar.trim()
-        ? resolveItemArtUrl(rawAvatar, apiBase)
-        : null;
-    })(),
-    bannerUrl: (() => {
-      const rawBanner =
-        p.bannerUrl ?? p.banner ?? p.selectedBanner ?? p.profile?.bannerUrl;
-      return typeof rawBanner === 'string' && rawBanner.trim()
-        ? resolveItemArtUrl(rawBanner, apiBase)
-        : null;
-    })(),
-    settings: sanitizePlayerSettings({
-      name: cleanServerText(p.name, 'Adventurer'),
-      handle: cleanServerText(p.username ?? p.handle, ''),
-      bio: cleanServerText(p.bio, ''),
-      sfx: true,
-      volume: 70,
-      displayTheme: 'dark',
-      reduceMotion: false,
-      botApiUrl: apiBase,
-    }),
-  };
-}
-
-/* ────────────────────────────── AUTH FLOW ───────────────────────────────── */
 
 export async function lookupBotAccount(baseUrl: string, name: string): Promise<LookupAccountResult> {
   const base = cleanBaseUrl(baseUrl);
@@ -649,17 +199,24 @@ export async function checkBotSession(baseUrl: string): Promise<{
 }> {
   const base = cleanBaseUrl(baseUrl);
   await ensureNativeSessionRestored();
+  const sentToken = getAuthToken();
+  type SessionResponse = {
+    signedIn?: boolean;
+    needsRegistration?: boolean;
+    player?: Record<string, any>;
+  };
   try {
-    const out = await apiRequest<{
-      signedIn?: boolean;
-      needsRegistration?: boolean;
-      player?: Record<string, any>;
-    }>(base, '/auth/session', { timeoutMs: 22_000 });
+    let out = await apiRequest<SessionResponse>(base, '/auth/session', { timeoutMs: 22_000 });
+    if (!out.signedIn && sentToken) {
+      // One more look before we believe a "signed out" answer to a request that carried a token.
+      await new Promise((r) => window.setTimeout(r, 1_200));
+      out = await apiRequest<SessionResponse>(base, '/auth/session', { timeoutMs: 22_000 });
+    }
     const signedIn = Boolean(out.signedIn);
     if (signedIn) {
       void flushNativeWebViewCookies();
     } else {
-      setAuthToken(null);
+      setAuthToken(null, { keepPersisted: !sentToken });
     }
     return {
       status: signedIn ? 'signed_in' : 'signed_out',
@@ -669,7 +226,7 @@ export async function checkBotSession(baseUrl: string): Promise<{
     };
   } catch (err) {
     if (err instanceof ApiRequestError && err.status === 401) {
-      setAuthToken(null);
+      setAuthToken(null, { keepPersisted: !sentToken });
       return {
         status: 'signed_out',
         signedIn: false,
@@ -777,39 +334,6 @@ export async function deleteBotProfileImage(baseUrl: string, kind: 'pfp' | 'bann
   });
 }
 
-const PUBLIC_PLAYER_CACHE_TTL_MS = 5 * 60_000;
-const PUBLIC_PLAYER_CACHE_MAX = 200;
-const publicPlayerCache = new Map<string, { expiresAt: number; profile: PublicPlayerProfile }>();
-
-function getCachedPublicPlayer(uid: string): PublicPlayerProfile | null {
-  const entry = publicPlayerCache.get(uid);
-  if (!entry) return null;
-  if (entry.expiresAt <= Date.now()) {
-    publicPlayerCache.delete(uid);
-    return null;
-  }
-  return entry.profile;
-}
-
-function setCachedPublicPlayer(profile: PublicPlayerProfile): void {
-  if (!profile.uid) return;
-  if (publicPlayerCache.has(profile.uid)) {
-    publicPlayerCache.delete(profile.uid);
-  } else if (publicPlayerCache.size >= PUBLIC_PLAYER_CACHE_MAX) {
-    const oldestKey = publicPlayerCache.keys().next().value;
-    if (oldestKey !== undefined) {
-      publicPlayerCache.delete(oldestKey);
-    }
-  }
-  publicPlayerCache.set(profile.uid, {
-    expiresAt: Date.now() + PUBLIC_PLAYER_CACHE_TTL_MS,
-    profile,
-  });
-}
-
-function clearPublicPlayerCache(): void {
-  publicPlayerCache.clear();
-}
 
 export async function fetchBotPublicPlayer(
   baseUrl: string,
@@ -1084,13 +608,8 @@ export async function fetchBotWorldData(
   }
 
   try {
-    const health = await apiRequest<{ ok?: boolean; players?: number; bots?: { connected?: number } }>(
-      base,
-      '/health',
-      { auth: false }
-    );
-
     const [
+      healthRes,
       metaRes,
       shopRes,
       seasonRes,
@@ -1104,6 +623,10 @@ export async function fetchBotWorldData(
       questsRes,
       ranksRes,
     ] = await Promise.allSettled([
+      apiRequest<{ ok?: boolean; players?: number; bots?: { connected?: number } }>(base, '/health', {
+        auth: false,
+        timeoutMs: 8_000,
+      }),
       apiRequest<Record<string, any>>(base, '/meta', {
         auth: false,
         cacheTtlMs: PUBLIC_FRESH_TTL_MS,
@@ -1147,7 +670,10 @@ export async function fetchBotWorldData(
     ]);
 
     const result: LiveBotSyncResult = {
-      connected: Boolean(health?.ok ?? true),
+      connected:
+        healthRes.status === 'fulfilled'
+          ? Boolean(healthRes.value?.ok ?? true)
+          : [metaRes, shopRes, seasonRes, charsRes, guildsRes].some((r) => r.status === 'fulfilled'),
     };
 
     if (metaRes.status === 'fulfilled' && metaRes.value) {
@@ -1407,25 +933,6 @@ export async function fetchBotWorldData(
   }
 }
 
-function mapQuestsPayload(raw: Record<string, any> | null | undefined): QuestProgressItem[] {
-  if (!raw) return [];
-  const rawList = Array.isArray(raw.quests)
-    ? raw.quests
-    : Array.isArray(raw.daily)
-      ? [...raw.daily, ...(raw.weekly ?? [])]
-      : [];
-  return rawList.map((q: Record<string, any>) => ({
-    id: String(q.id ?? ''),
-    name: cleanServerText(q.name ?? q.title, 'Quest'),
-    desc: cleanServerText(q.description ?? q.desc, ''),
-    track: cleanServerText(q.track ?? q.period, 'daily'),
-    current: Number(q.progress ?? q.current ?? 0),
-    goal: Number(q.goal ?? q.target ?? 1),
-    claimed: Boolean(q.claimed),
-    ready: Boolean(q.ready ?? (!q.claimed && Number(q.progress ?? 0) >= Number(q.goal ?? 1))),
-    rewardLabel: cleanServerText(q.rewardLabel, ''),
-  }));
-}
 
 export async function syncBotPlayerOnly(baseUrl: string): Promise<{
   playerPatch?: Partial<PlayerState>;
@@ -1595,353 +1102,6 @@ export async function syncBotCharactersAndSeason(baseUrl: string): Promise<{
 
 /* ────────────────────────────── GUILDS (READ-ONLY) ──────────────────────── */
 
-function mapGuildSummary(raw: Record<string, any>, apiBase: string, idx = 0): GuildSummary {
-  const id = String(raw.id ?? '');
-  const rawImage =
-    typeof raw.image === 'string' && raw.image.trim()
-      ? raw.image
-      : `/api/guilds/${encodeURIComponent(id)}/image`;
-  const rawBanner =
-    typeof raw.images?.banner === 'string' && raw.images.banner.trim()
-      ? raw.images.banner
-      : null;
-  const rawPfp =
-    typeof raw.images?.pfp === 'string' && raw.images.pfp.trim()
-      ? raw.images.pfp
-      : null;
-
-  return {
-    id,
-    name: cleanServerText(raw.name, id || 'Guild'),
-    emoji: typeof raw.emoji === 'string' ? raw.emoji : undefined,
-    image: resolveItemArtUrl(rawImage, apiBase),
-    images: {
-      banner: rawBanner ? resolveItemArtUrl(rawBanner, apiBase) : null,
-      pfp: rawPfp ? resolveItemArtUrl(rawPfp, apiBase) : null,
-      updatedAt: raw.images?.updatedAt != null ? Number(raw.images.updatedAt) : undefined,
-    },
-    rank: raw.rank != null ? safeNumber(raw.rank, 0) : idx >= 0 ? idx + 1 : 0,
-    power: safeNumber(raw.power, 0),
-    memberCount: safeNumber(raw.memberCount, Array.isArray(raw.members) ? raw.members.length : 0),
-    leader:
-      raw.leader && typeof raw.leader === 'object'
-        ? {
-            id: String(raw.leader.id ?? ''),
-            name: cleanServerText(raw.leader.name, 'Guild Leader'),
-            level: Math.max(1, safeNumber(raw.leader.level, 1)),
-          }
-        : null,
-    tier:
-      raw.tier && typeof raw.tier === 'object'
-        ? {
-            id: String(raw.tier.id ?? ''),
-            name: cleanServerText(raw.tier.name, 'Outpost'),
-            rank: safeNumber(raw.tier.rank, 0),
-            emoji: typeof raw.tier.emoji === 'string' ? raw.tier.emoji : null,
-            blurb: typeof raw.tier.blurb === 'string' ? cleanServerText(raw.tier.blurb) : undefined,
-          }
-        : null,
-    treasury: safeNumber(raw.treasury, 0),
-    donations: raw.donations != null ? safeNumber(raw.donations, 0) : undefined,
-    nextTier:
-      raw.nextTier && typeof raw.nextTier === 'object'
-        ? {
-            id: String(raw.nextTier.id ?? ''),
-            name: cleanServerText(raw.nextTier.name, 'Next Tier'),
-            rank: safeNumber(raw.nextTier.rank, 0),
-            treasury: safeNumber(raw.nextTier.treasury, 0),
-            toGo: safeNumber(raw.nextTier.toGo, 0),
-          }
-        : null,
-    perks:
-      raw.perks && typeof raw.perks === 'object'
-        ? {
-            spoilsPct: safeNumber(raw.perks.spoilsPct, 0),
-            duelSlots: safeNumber(raw.perks.duelSlots, 0),
-            restPct: safeNumber(raw.perks.restPct, 0),
-          }
-        : null,
-    description: typeof raw.description === 'string' ? cleanServerText(raw.description) : undefined,
-    oath: typeof raw.oath === 'string' ? cleanServerText(raw.oath) : undefined,
-    tag: typeof raw.tag === 'string' ? cleanServerText(raw.tag) : undefined,
-    motd:
-      raw.motd && typeof raw.motd === 'object' && typeof raw.motd.text === 'string'
-        ? {
-            text: cleanServerText(raw.motd.text),
-            by: typeof raw.motd.by === 'string' ? raw.motd.by : undefined,
-            at: raw.motd.at != null ? safeNumber(raw.motd.at, 0) : undefined,
-          }
-        : null,
-  };
-}
-
-function mapGuildSlip(raw: Record<string, any>): GuildBoardSlip {
-  const rewardObj = raw.reward && typeof raw.reward === 'object' ? raw.reward : null;
-  const fallbackRewardParts: string[] = [];
-  if (rewardObj?.solars) fallbackRewardParts.push(`${safeNumber(rewardObj.solars, 0).toLocaleString('en-US')} Solars`);
-  if (rewardObj?.fame) fallbackRewardParts.push(`${safeNumber(rewardObj.fame, 0).toLocaleString('en-US')} Fame`);
-  if (rewardObj?.gems) fallbackRewardParts.push(`${safeNumber(rewardObj.gems, 0).toLocaleString('en-US')} Gems`);
-
-  return {
-    id: String(raw.id ?? ''),
-    name: cleanServerText(raw.name, 'Noticeboard Job'),
-    rank: cleanServerText(raw.rank, 'copper').toLowerCase(),
-    rankLabel: cleanServerText(raw.rankLabel ?? raw.rank, 'Job'),
-    minLevel: Math.max(1, safeNumber(raw.minLevel, 1)),
-    summary: cleanServerText(raw.summary ?? raw.description, ''),
-    rewardLabel: cleanServerText(raw.rewardLabel, fallbackRewardParts.join(' · ') || 'Guild Reward'),
-    sharedElsewhere: Boolean(raw.sharedElsewhere),
-    steps: Array.isArray(raw.steps)
-      ? raw.steps.map((st: Record<string, any>, idx: number) => ({
-          index: safeNumber(st.index, idx),
-          kind: cleanServerText(st.kind, 'step'),
-          label: cleanServerText(st.label, 'Complete task'),
-          done: typeof st.done === 'boolean' ? st.done : undefined,
-          progress: st.progress != null ? safeNumber(st.progress, 0) : undefined,
-          goal: st.goal != null ? safeNumber(st.goal, 0) : undefined,
-        }))
-      : [],
-  };
-}
-
-function mapGuildActiveJob(raw: Record<string, any> | null | undefined): GuildActiveJob | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const slip = raw.slip && typeof raw.slip === 'object' ? raw.slip : raw;
-  const name = cleanServerText(slip.name ?? raw.name, '');
-  if (!name) return null;
-
-  const progress =
-    raw.progress != null
-      ? safeNumber(raw.progress, 0)
-      : raw.current != null
-        ? safeNumber(raw.current, 0)
-        : undefined;
-  const goal =
-    raw.goal != null
-      ? safeNumber(raw.goal, 0)
-      : raw.target != null
-        ? safeNumber(raw.target, 0)
-        : undefined;
-
-  return {
-    id: typeof slip.id === 'string' ? slip.id : typeof raw.id === 'string' ? raw.id : undefined,
-    name,
-    rankLabel: cleanServerText(slip.rankLabel ?? slip.rank ?? raw.rankLabel, ''),
-    summary: cleanServerText(slip.summary ?? raw.summary, ''),
-    rewardLabel: cleanServerText(slip.rewardLabel ?? raw.rewardLabel, ''),
-    stepIndex: raw.stepIndex != null ? safeNumber(raw.stepIndex, 0) : undefined,
-    progress,
-    goal,
-    progressLabel: cleanServerText(raw.progressLabel ?? raw.statusLabel, ''),
-    completed: Boolean(raw.completed ?? raw.done ?? (goal != null && progress != null && progress >= goal)),
-    steps: Array.isArray(slip.steps)
-      ? slip.steps.map((st: Record<string, any>, idx: number) => ({
-          index: safeNumber(st.index, idx),
-          kind: cleanServerText(st.kind, 'step'),
-          label: cleanServerText(st.label, 'Step'),
-          done: typeof st.done === 'boolean' ? st.done : undefined,
-          progress: st.progress != null ? safeNumber(st.progress, 0) : undefined,
-          goal: st.goal != null ? safeNumber(st.goal, 0) : undefined,
-        }))
-      : [],
-  };
-}
-
-function mapGuildBoardData(raw: Record<string, any> | null | undefined): GuildBoardData | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const slips = Array.isArray(raw.slips) ? raw.slips.map(mapGuildSlip) : [];
-  const activeRaw = raw.activeJob ?? raw.active ?? raw.job ?? raw.current ?? null;
-  return {
-    dayStart: raw.dayStart != null ? safeNumber(raw.dayStart, 0) : undefined,
-    postedCount: safeNumber(raw.postedCount, slips.length),
-    turninCap: Math.max(1, safeNumber(raw.turninCap, 3)),
-    gemCap: raw.gemCap != null ? safeNumber(raw.gemCap, 0) : undefined,
-    turninsToday: raw.turninsToday != null ? safeNumber(raw.turninsToday, 0) : undefined,
-    slips,
-    activeJob: mapGuildActiveJob(activeRaw),
-  };
-}
-
-export async function fetchBotGuilds(baseUrl: string): Promise<GuildSummary[]> {
-  const base = cleanBaseUrl(baseUrl);
-  const res = await apiRequest<{ guilds?: Array<Record<string, any>> }>(base, '/guilds', {
-    auth: false,
-  });
-  return Array.isArray(res.guilds)
-    ? res.guilds.map((g, idx) => mapGuildSummary(g, base, idx))
-    : [];
-}
-
-export async function fetchBotGuildDetail(baseUrl: string, guildId: string): Promise<GuildDetail> {
-  const base = cleanBaseUrl(baseUrl);
-  const res = await apiRequest<Record<string, any>>(
-    base,
-    `/guilds/${encodeURIComponent(guildId)}`,
-    { auth: false }
-  );
-  const summary = mapGuildSummary(res, base, -1);
-  const members: GuildMember[] = Array.isArray(res.members)
-    ? res.members.map((m: Record<string, any>) => ({
-        id: String(m.id ?? ''),
-        name: cleanServerText(m.name, 'Hunter'),
-        level: Math.max(1, safeNumber(m.level, 1)),
-        tag: typeof m.tag === 'string' ? cleanServerText(m.tag) : undefined,
-        role: {
-          id: String(m.role?.id ?? 'recruit'),
-          name: cleanServerText(m.role?.name, 'Recruit'),
-          emoji: typeof m.role?.emoji === 'string' ? m.role.emoji : undefined,
-          min: m.role?.min != null ? safeNumber(m.role.min, 0) : undefined,
-        },
-        score: safeNumber(m.score, 0),
-        floors: safeNumber(m.floors, 0),
-        donated: safeNumber(m.donated, 0),
-        avatarUrl:
-          typeof m.avatarUrl === 'string' && m.avatarUrl.trim()
-            ? resolveItemArtUrl(m.avatarUrl, base)
-            : null,
-        bannerUrl:
-          typeof m.bannerUrl === 'string' && m.bannerUrl.trim()
-            ? resolveItemArtUrl(m.bannerUrl, base)
-            : null,
-        joinedAt: m.joinedAt != null ? safeNumber(m.joinedAt, 0) : undefined,
-      }))
-    : [];
-
-  return {
-    ...summary,
-    members,
-    board: mapGuildBoardData(res.board),
-  };
-}
-
-export async function fetchBotGuildBoard(baseUrl: string, guildId: string): Promise<GuildBoardData> {
-  const base = cleanBaseUrl(baseUrl);
-  const res = await apiRequest<Record<string, any>>(
-    base,
-    `/guilds/${encodeURIComponent(guildId)}/board`,
-    { auth: false }
-  );
-  return (
-    mapGuildBoardData(res) ?? {
-      postedCount: 0,
-      turninCap: 3,
-      slips: [],
-    }
-  );
-}
-
-export async function fetchBotGuildShop(baseUrl: string, guildId: string): Promise<GuildShopData> {
-  const base = cleanBaseUrl(baseUrl);
-  const res = await apiRequest<Record<string, any>>(
-    base,
-    `/guilds/${encodeURIComponent(guildId)}/shop`,
-    { auth: false }
-  );
-  const rawBanner =
-    typeof res.shopBanner === 'string' && res.shopBanner.trim()
-      ? res.shopBanner
-      : typeof res.guild?.shopBanner === 'string' && res.guild.shopBanner.trim()
-        ? res.guild.shopBanner
-        : typeof res.guild?.image === 'string'
-          ? res.guild.image
-          : `/api/guilds/${encodeURIComponent(guildId)}/image`;
-
-  const items = Array.isArray(res.items)
-    ? res.items.map((item: Record<string, any>) => {
-        const rarity = cleanServerText(item.rarity, 'common').toLowerCase();
-        const buyPrice = item.buyPrice != null ? safeNumber(item.buyPrice, 0) : undefined;
-        return {
-          id: String(item.id ?? ''),
-          name: cleanServerText(item.name, 'Guild Item'),
-          image: resolveItemArtUrl(item.image ?? `/assets/items/${item.id}.png`, base),
-          description: cleanServerText(item.description, ''),
-          rarity,
-          type: cleanServerText(item.type, 'equipment').toLowerCase(),
-          slot: typeof item.slot === 'string' ? item.slot : null,
-          levelReq: Math.max(1, safeNumber(item.levelReq, 1)),
-          priceLabel: cleanServerText(
-            item.priceLabel,
-            buyPrice != null ? `${buyPrice.toLocaleString('en-US')} Solars` : 'Guild Armory'
-          ),
-          buyPrice,
-          statBonuses:
-            item.statBonuses && typeof item.statBonuses === 'object' ? item.statBonuses : null,
-          guildBound: Boolean(item.guildBound),
-          colors: RARITY_COLORS[rarity] ?? RARITY_COLORS.common,
-        };
-      })
-    : [];
-
-  return {
-    guildId: String(res.guild?.id ?? guildId),
-    guildName: cleanServerText(res.guild?.name, 'Guild Armory'),
-    shopBanner: resolveItemArtUrl(rawBanner, base),
-    items,
-  };
-}
-
-export async function fetchBotMyGuild(baseUrl: string): Promise<MyGuildResponse> {
-  const base = cleanBaseUrl(baseUrl);
-  const res = await apiRequest<Record<string, any>>(base, '/guilds/me');
-
-  const guild =
-    res.guild && typeof res.guild === 'object'
-      ? mapGuildSummary(res.guild, base, 0)
-      : null;
-
-  let me: MyGuildMemberInfo | null = null;
-  if (res.me && typeof res.me === 'object') {
-    const rawNext = res.me.toNextRole;
-    let toNextRole: MyGuildMemberInfo['toNextRole'] = null;
-    if (rawNext && typeof rawNext === 'object') {
-      toNextRole = {
-        name: cleanServerText(rawNext.name ?? rawNext.role?.name, ''),
-        emoji: typeof (rawNext.emoji ?? rawNext.role?.emoji) === 'string'
-          ? String(rawNext.emoji ?? rawNext.role?.emoji)
-          : undefined,
-        toGo:
-          rawNext.toGo != null
-            ? safeNumber(rawNext.toGo, 0)
-            : rawNext.remaining != null
-              ? safeNumber(rawNext.remaining, 0)
-              : undefined,
-        label: typeof rawNext.label === 'string' ? cleanServerText(rawNext.label) : undefined,
-      };
-    } else if (typeof rawNext === 'number' || typeof rawNext === 'string') {
-      toNextRole = { label: String(rawNext) };
-    }
-
-    me = {
-      name: res.me.name ? cleanServerText(res.me.name) : undefined,
-      level: res.me.level != null ? Math.max(1, safeNumber(res.me.level, 1)) : undefined,
-      role:
-        res.me.role && typeof res.me.role === 'object'
-          ? {
-              id: String(res.me.role.id ?? ''),
-              name: cleanServerText(res.me.role.name, 'Member'),
-              emoji: typeof res.me.role.emoji === 'string' ? res.me.role.emoji : undefined,
-              min: res.me.role.min != null ? safeNumber(res.me.role.min, 0) : undefined,
-            }
-          : null,
-      score: res.me.score != null ? safeNumber(res.me.score, 0) : undefined,
-      floors: res.me.floors != null ? safeNumber(res.me.floors, 0) : undefined,
-      donated: res.me.donated != null ? safeNumber(res.me.donated, 0) : undefined,
-      isLeader: Boolean(res.me.isLeader),
-      toNextRole,
-    };
-  }
-
-  return {
-    guild,
-    me,
-    board: mapGuildBoardData(res.board),
-    guilds: Array.isArray(res.guilds)
-      ? res.guilds.map((g: Record<string, any>, idx: number) => mapGuildSummary(g, base, idx))
-      : [],
-  };
-}
-
-/* ────────────────────── PLAYER COSMETICS (DURABLE + CLIENT FALLBACK) ─────── */
 
 const LOCAL_STYLES_KEY = 'astral_player_styles_backup_v1';
 
@@ -2013,7 +1173,7 @@ export async function saveMyPlayerStyle(
       'Content-Type': 'application/json',
       ...buildClientCsrfHeaders(targetUrl, 'PUT'),
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
-      ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+      ...(getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {}),
     },
     body: JSON.stringify(cleanStyle),
   });
@@ -2024,11 +1184,10 @@ export async function saveMyPlayerStyle(
     error?: string;
   };
   if (res.status === 401) {
-    setAuthToken(null);
-    unauthorizedHandler?.();
+    await handleDirectUnauthorized(base);
   }
   if (!res.ok || data?.ok === false || !data.style || !data.uid) {
-    throw new Error(data?.error || 'Unable to save profile style.');
+    throw new Error(data?.error || 'Couldn’t save profile style. Check your connection and try again.');
   }
   const normalized = sanitizePlayerCosmetics(data.style);
   writeLocalStyleFallback(data.uid, normalized);
@@ -2046,16 +1205,15 @@ export async function resetMyPlayerStyle(baseUrl: string): Promise<{ uid: string
       Accept: 'application/json',
       ...buildClientCsrfHeaders(targetUrl, 'DELETE'),
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
-      ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+      ...(getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {}),
     },
   });
   const data = (await res.json().catch(() => ({}))) as { ok?: boolean; uid?: string; error?: string };
   if (res.status === 401) {
-    setAuthToken(null);
-    unauthorizedHandler?.();
+    await handleDirectUnauthorized(base);
   }
   if (!res.ok || data?.ok === false) {
-    throw new Error(data?.error || 'Unable to reset profile style.');
+    throw new Error(data?.error || 'Couldn’t reset profile style. Check your connection and try again.');
   }
   if (data.uid) {
     writeLocalStyleFallback(data.uid, null);
@@ -2063,218 +1221,6 @@ export async function resetMyPlayerStyle(baseUrl: string): Promise<{ uid: string
   return { uid: data.uid ?? '' };
 }
 
-export interface GuildChatMessage {
-  id: string;
-  guildId: string;
-  senderUid: string;
-  senderName: string;
-  senderAvatar?: string;
-  body: string;
-  replyToId?: string;
-  replyToSender?: string;
-  replyToSnippet?: string;
-  createdAt: number;
-}
-
-export async function fetchGuildChatMessages(
-  baseUrl: string,
-  guildId: string,
-  afterTs = 0
-): Promise<GuildChatMessage[]> {
-  await ensureNativeSessionRestored();
-  const base = cleanBaseUrl(baseUrl);
-  const qs = afterTs > 0 ? `?after=${encodeURIComponent(String(afterTs))}` : '';
-  const res = await fetch(
-    resolveAppApiUrl(`/api/guild-chat/${encodeURIComponent(guildId)}${qs}`),
-    {
-    credentials: 'include',
-    headers: {
-      Accept: 'application/json',
-      ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
-      ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
-    },
-  });
-  const data = (await res.json().catch(() => ({}))) as {
-    ok?: boolean;
-    messages?: GuildChatMessage[];
-    error?: string;
-  };
-  if (res.status === 401) {
-    setAuthToken(null);
-    unauthorizedHandler?.();
-  }
-  if (!res.ok || data?.ok === false) {
-    throw new Error(data?.error || 'Unable to load guild chat.');
-  }
-  return Array.isArray(data.messages) ? data.messages : [];
-}
-
-export async function postGuildChatMessage(
-  baseUrl: string,
-  guildId: string,
-  body: string,
-  reply?: { replyToId?: string; replyToSender?: string; replyToSnippet?: string }
-): Promise<GuildChatMessage> {
-  await ensureNativeSessionRestored();
-  const base = cleanBaseUrl(baseUrl);
-  const targetUrl = resolveAppApiUrl(`/api/guild-chat/${encodeURIComponent(guildId)}`);
-  const res = await fetch(targetUrl, {
-    method: 'POST',
-    credentials: 'include',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      ...buildClientCsrfHeaders(targetUrl, 'POST'),
-      ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
-      ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
-    },
-    body: JSON.stringify({
-      body,
-      ...(reply?.replyToId ? { replyToId: reply.replyToId } : {}),
-      ...(reply?.replyToSender ? { replyToSender: reply.replyToSender } : {}),
-      ...(reply?.replyToSnippet ? { replyToSnippet: reply.replyToSnippet } : {}),
-    }),
-  });
-  const data = (await res.json().catch(() => ({}))) as {
-    ok?: boolean;
-    message?: GuildChatMessage;
-    error?: string;
-  };
-  if (res.status === 401) {
-    setAuthToken(null);
-    unauthorizedHandler?.();
-  }
-  if (!res.ok || data?.ok === false || !data.message) {
-    throw new Error(data?.error || 'Unable to send guild message.');
-  }
-  return data.message;
-}
-
-export async function deleteGuildChatMessage(
-  baseUrl: string,
-  guildId: string,
-  messageId: string
-): Promise<void> {
-  await ensureNativeSessionRestored();
-  const base = cleanBaseUrl(baseUrl);
-  const targetUrl = resolveAppApiUrl(
-    `/api/guild-chat/${encodeURIComponent(guildId)}/${encodeURIComponent(messageId)}`
-  );
-  const res = await fetch(targetUrl, {
-    method: 'DELETE',
-    credentials: 'include',
-    headers: {
-      Accept: 'application/json',
-      ...buildClientCsrfHeaders(targetUrl, 'DELETE'),
-      ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
-      ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
-    },
-  });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-  if (res.status === 401) {
-    setAuthToken(null);
-    unauthorizedHandler?.();
-  }
-  if (!res.ok || data?.ok === false) {
-    throw new Error(data?.error || 'Unable to delete guild message.');
-  }
-}
-
-export interface GuildBoardPost {
-  id: string;
-  guildId: string;
-  authorUid: string;
-  authorName: string;
-  authorAvatar?: string;
-  title: string;
-  caption: string;
-  category: 'announcement' | 'raid' | 'event';
-  imageUrl?: string;
-  createdAt: number;
-}
-
-export async function fetchGuildBoardPosts(guildId: string): Promise<GuildBoardPost[]> {
-  const res = await fetch(resolveAppApiUrl(`/api/guild-board/${encodeURIComponent(guildId)}`), {
-    headers: { Accept: 'application/json' },
-  });
-  const data = (await res.json().catch(() => ({}))) as {
-    ok?: boolean;
-    posts?: GuildBoardPost[];
-  };
-  if (!res.ok || data?.ok === false) return [];
-  return Array.isArray(data.posts) ? data.posts : [];
-}
-
-export async function createGuildBoardPost(
-  baseUrl: string,
-  guildId: string,
-  payload: {
-    title: string;
-    caption: string;
-    category: 'announcement' | 'raid' | 'event';
-    imageDataUrl?: string;
-    imageUrl?: string;
-  }
-): Promise<GuildBoardPost> {
-  await ensureNativeSessionRestored();
-  const base = cleanBaseUrl(baseUrl);
-  const targetUrl = resolveAppApiUrl(`/api/guild-board/${encodeURIComponent(guildId)}`);
-  const res = await fetch(targetUrl, {
-    method: 'POST',
-    credentials: 'include',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      ...buildClientCsrfHeaders(targetUrl, 'POST'),
-      ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
-      ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
-    },
-    body: JSON.stringify(payload),
-  });
-  const data = (await res.json().catch(() => ({}))) as {
-    ok?: boolean;
-    post?: GuildBoardPost;
-    error?: string;
-  };
-  if (res.status === 401) {
-    setAuthToken(null);
-    unauthorizedHandler?.();
-  }
-  if (!res.ok || data?.ok === false || !data.post) {
-    throw new Error(data?.error || 'Unable to post guild notice.');
-  }
-  return data.post;
-}
-
-export async function deleteGuildBoardPost(
-  baseUrl: string,
-  guildId: string,
-  postId: string
-): Promise<void> {
-  await ensureNativeSessionRestored();
-  const base = cleanBaseUrl(baseUrl);
-  const targetUrl = resolveAppApiUrl(
-    `/api/guild-board/${encodeURIComponent(guildId)}/${encodeURIComponent(postId)}`
-  );
-  const res = await fetch(targetUrl, {
-    method: 'DELETE',
-    credentials: 'include',
-    headers: {
-      Accept: 'application/json',
-      ...buildClientCsrfHeaders(targetUrl, 'DELETE'),
-      ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
-      ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
-    },
-  });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-  if (res.status === 401) {
-    setAuthToken(null);
-    unauthorizedHandler?.();
-  }
-  if (!res.ok || data?.ok === false) {
-    throw new Error(data?.error || 'Unable to delete guild notice.');
-  }
-}
 
 export async function fetchAdventureChest(baseUrl: string): Promise<InventoryStack[]> {
   await ensureNativeSessionRestored();
@@ -2284,7 +1230,7 @@ export async function fetchAdventureChest(baseUrl: string): Promise<InventorySta
     headers: {
       Accept: 'application/json',
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
-      ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+      ...(getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {}),
     },
   });
   if (!res.ok) return [];
@@ -2309,7 +1255,7 @@ export async function transferAdventureChestItem(
       'Content-Type': 'application/json',
       ...buildClientCsrfHeaders(targetUrl, 'POST'),
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
-      ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+      ...(getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {}),
     },
     body: JSON.stringify({ direction, item, qty }),
   });
@@ -2319,11 +1265,10 @@ export async function transferAdventureChestItem(
     error?: string;
   };
   if (res.status === 401) {
-    setAuthToken(null);
-    unauthorizedHandler?.();
+    await handleDirectUnauthorized(base);
   }
   if (!res.ok || data?.ok === false || !Array.isArray(data.chest)) {
-    throw new Error(data?.error || 'Unable to move item.');
+    throw new Error(data?.error || 'Couldn’t move item. Check your connection and try again.');
   }
   return data.chest;
 }
@@ -2344,7 +1289,7 @@ export async function uploadChatImageDataUrl(
       'Content-Type': 'application/json',
       ...buildClientCsrfHeaders(targetUrl, 'POST'),
       ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
-      ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+      ...(getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {}),
       ...(firebaseUid ? { 'X-Firebase-Uid': firebaseUid } : {}),
     },
     body: JSON.stringify({ dataUrl }),
@@ -2355,7 +1300,7 @@ export async function uploadChatImageDataUrl(
     error?: string;
   };
   if (!res.ok || data?.ok === false || !data.imageUrl) {
-    throw new Error(data?.error || 'Unable to upload image.');
+    throw new Error(data?.error || 'Couldn’t upload image. Check your connection and try again.');
   }
   return resolveAppApiUrl(data.imageUrl);
 }
@@ -2390,7 +1335,7 @@ export async function upsertServerChatDirectory(
         'Content-Type': 'application/json',
         ...buildClientCsrfHeaders(targetUrl, 'PUT'),
         ...(base !== DEFAULT_BOT_API_URL ? { 'X-Bot-Api-Base': base } : {}),
-        ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+        ...(getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {}),
       },
       body: JSON.stringify(payload),
     });

@@ -1175,7 +1175,7 @@ export async function blockPlayerInFirestore(
   }
 
   if (!targetFbUid || targetFbUid === 'unknown') {
-    throw new Error('Unable to resolve player chat account.');
+    throw new Error('Couldn’t resolve player chat account. Check your connection and try again.');
   }
 
   // Check authoritative user doc too
@@ -1231,4 +1231,49 @@ export async function unblockPlayerInFirestore(
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `users/${myUid}/blocked/${blockedUid}`);
   }
+}
+
+
+/* ───────────── DM presence: typing indicator + read receipts ───────────── */
+
+export interface PeerPresence {
+  typingAtMs: number | null;
+  readAtMs: number | null;
+}
+
+/** Writes only my own presence doc (rules allow DM participants to touch just their own uid). */
+export async function writeDmPresence(
+  roomId: string,
+  firebaseUid: string,
+  field: 'typingAt' | 'readAt'
+): Promise<void> {
+  const uid = sanitizeDocId(firebaseUid);
+  try {
+    await setDoc(
+      doc(db, 'chatRooms', roomId, 'presence', uid),
+      { uid, [field]: serverTimestamp() },
+      { merge: true }
+    );
+  } catch {
+    // Presence is best-effort: never surface an error for a typing dot or a "Seen" mark.
+  }
+}
+
+export function subscribePeerPresence(
+  roomId: string,
+  peerFirebaseUid: string,
+  onPresence: (presence: PeerPresence) => void
+): () => void {
+  const peer = sanitizeDocId(peerFirebaseUid);
+  return onSnapshot(
+    doc(db, 'chatRooms', roomId, 'presence', peer),
+    (snap) => {
+      const d = snap.data();
+      onPresence({
+        typingAtMs: d?.typingAt ? toMillis(d.typingAt) : null,
+        readAtMs: d?.readAt ? toMillis(d.readAt) : null,
+      });
+    },
+    () => onPresence({ typingAtMs: null, readAtMs: null })
+  );
 }

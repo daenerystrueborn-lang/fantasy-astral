@@ -1,4 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from './ui/Button';
+import { Chip } from './ui/Chip';
+import { isSeen } from '../engine/presence';
+import { computeWindow, CHAT_WINDOW_SIZE, CHAT_WINDOW_STEP, findUnreadAnchorId, readLastRead, writeLastRead } from '../engine/chatWindow';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   getEffectivePlayerCosmetics,
   getGoldTagById,
@@ -24,6 +28,7 @@ import {
 } from '../services/chatService';
 import { GoldTagChip, StyledPlayerName } from './GoldElements';
 import { GoldIcon, PlayerAvatarImg } from './Icons';
+import { renderInlineNodes, MessageReactionBar, formatReadableCopyText, QUICK_REACTION_EMOJIS } from './chat/messageParts';
 
 export interface DiscordStreamMessage {
   id: string;
@@ -40,6 +45,8 @@ export interface DiscordStreamMessage {
   moderationFlag?: 'clean' | 'sensitive';
   createdAtMs: number;
   canDelete: boolean;
+  /** Set only on locally queued messages that Firestore has not confirmed yet. */
+  status?: 'sending' | 'failed';
 }
 
 export interface DmRecipientSummary {
@@ -85,220 +92,14 @@ interface DiscordMessageStreamProps {
   onReportMessage?: (msg: DiscordStreamMessage) => void;
   onDeleteMessage?: (id: string) => void;
   onRetry?: () => void;
+  peerTyping?: boolean;
+  /** Peer's last read time; shows "Seen" under my newest message in DMs. */
+  peerReadAtMs?: number | null;
+  onRetryMessage?: (id: string) => void;
+  onDiscardMessage?: (id: string) => void;
   endRef: React.RefObject<HTMLDivElement | null>;
 }
 
-const QUICK_REACTION_EMOJIS = ['🔥', '❤️', '😂', '🥺', '👍', '✨'];
-
-const EmoteInlineImage = React.memo(function EmoteInlineImage({
-  url,
-  urlLarge,
-  name,
-  jumbo,
-}: {
-  url: string;
-  urlLarge: string;
-  name: string;
-  jumbo: boolean;
-}) {
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [url, urlLarge]);
-
-  if (failed) {
-    return (
-      <span className="inline-block px-1.5 py-0.5 rounded bg-[var(--surface)] text-[11px] font-mono text-[var(--muted)] align-middle">
-        :{name}:
-      </span>
-    );
-  }
-
-  return (
-    <img
-      src={jumbo ? urlLarge : url}
-      alt={`:${name}:`}
-      title={`:${name}:`}
-      referrerPolicy="no-referrer"
-      loading="lazy"
-      decoding="async"
-      onError={() => setFailed(true)}
-      className={
-        jumbo
-          ? 'inline-block w-11 h-11 sm:w-12 sm:h-12 object-contain align-middle mx-0.5 my-0.5 select-none'
-          : 'inline-block w-6 h-6 object-contain align-middle mx-0.5 -mt-0.5 select-none'
-      }
-    />
-  );
-});
-
-function SpoilerSpan({ children }: { children: React.ReactNode }) {
-  const [revealed, setRevealed] = useState(false);
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        setRevealed((v) => !v);
-      }}
-      title={revealed ? 'Hide spoiler' : 'Reveal spoiler'}
-      className={`inline px-1.5 py-0.5 rounded transition-colors cursor-pointer align-baseline ${
-        revealed
-          ? 'bg-[var(--surface)] text-[var(--ink)]'
-          : 'bg-[var(--muted)]/35 text-transparent hover:bg-[var(--muted)]/50 select-none'
-      }`}
-    >
-      <span className={revealed ? '' : 'opacity-0'}>{children}</span>
-    </button>
-  );
-}
-
-function renderInlineNodes(
-  nodes: DiscordInlineNode[],
-  jumbo: boolean,
-  keyPrefix = 'n'
-): React.ReactNode {
-  return nodes.map((node, idx) => {
-    const k = `${keyPrefix}_${idx}`;
-    switch (node.type) {
-      case 'emote':
-        return (
-          <EmoteInlineImage
-            key={k}
-            url={node.url}
-            urlLarge={node.urlLarge}
-            name={node.name}
-            jumbo={jumbo}
-          />
-        );
-      case 'bold':
-        return (
-          <strong key={k} className="font-extrabold text-[var(--ink)]">
-            {renderInlineNodes(node.children, jumbo, k)}
-          </strong>
-        );
-      case 'italic':
-        return (
-          <em key={k} className="italic">
-            {renderInlineNodes(node.children, jumbo, k)}
-          </em>
-        );
-      case 'bold_italic':
-        return (
-          <strong key={k} className="font-extrabold italic text-[var(--ink)]">
-            {renderInlineNodes(node.children, jumbo, k)}
-          </strong>
-        );
-      case 'underline':
-        return (
-          <span key={k} className="underline underline-offset-2">
-            {renderInlineNodes(node.children, jumbo, k)}
-          </span>
-        );
-      case 'strike':
-        return (
-          <s key={k} className="line-through text-[var(--muted)]">
-            {renderInlineNodes(node.children, jumbo, k)}
-          </s>
-        );
-      case 'spoiler':
-        return <SpoilerSpan key={k}>{renderInlineNodes(node.children, jumbo, k)}</SpoilerSpan>;
-      case 'code':
-        return (
-          <code
-            key={k}
-            className="px-1.5 py-0.5 rounded bg-[var(--panel2)] border border-[var(--border-soft)] font-mono text-[12px] text-[var(--gold-ink)]"
-          >
-            {node.value}
-          </code>
-        );
-      case 'mention':
-        return (
-          <span
-            key={k}
-            className="px-1 py-0.5 rounded bg-[var(--gold2)]/20 text-[var(--gold-ink)] font-semibold"
-          >
-            {node.value}
-          </span>
-        );
-      case 'channel':
-        return (
-          <span
-            key={k}
-            className="px-1 py-0.5 rounded bg-[var(--gold2)]/15 text-[var(--gold-ink)] font-semibold"
-          >
-            {node.value}
-          </span>
-        );
-      case 'text':
-      default:
-        if (/^https?:\/\/[^\s<>]+$/i.test(node.value)) {
-          return (
-            <a
-              key={k}
-              href={node.value}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="text-[var(--gold-ink)] underline underline-offset-2 hover:brightness-110 break-all"
-            >
-              {node.value}
-            </a>
-          );
-        }
-        return <React.Fragment key={k}>{node.value}</React.Fragment>;
-    }
-  });
-}
-
-const MessageReactionBar = React.memo(function MessageReactionBar({
-  roomId,
-  messageId,
-  myFirebaseUid,
-}: {
-  roomId: string;
-  messageId: string;
-  myFirebaseUid: string;
-}) {
-  const [reactions, setReactions] = useState<ChatReactionSummary[]>([]);
-
-  useEffect(() => {
-    return subscribeMessageReactions(roomId, messageId, myFirebaseUid, setReactions);
-  }, [myFirebaseUid, messageId, roomId]);
-
-  if (reactions.length === 0) return null;
-
-  return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-      {reactions.map((rx) => (
-        <button
-          key={rx.emoji}
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            void toggleFirestoreReaction(roomId, messageId, myFirebaseUid, rx.emoji);
-          }}
-          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold tabular-nums border cursor-pointer transition-colors ${
-            rx.reactedByMe
-              ? 'bg-[var(--gold2)]/20 border-[var(--gold2)]/55 text-[var(--gold-ink)]'
-              : 'bg-[var(--surface)] border-[var(--border-soft)] text-[var(--ink)] hover:bg-[var(--card-hover)]'
-          }`}
-        >
-          <span>{rx.emoji}</span>
-          <span>{rx.count}</span>
-        </button>
-      ))}
-    </div>
-  );
-});
-
-function formatReadableCopyText(body: string): string {
-  return body.replace(
-    /\[\[emote:(?:7tv|ffz|bttv):[a-zA-Z0-9_-]{1,48}:([a-zA-Z0-9_~!.-]{1,40})\]\]/g,
-    ':$1:'
-  );
-}
 
 export const DiscordMessageStream = React.memo(function DiscordMessageStream({
   channelTitle,
@@ -334,6 +135,10 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
   onReportMessage,
   onDeleteMessage,
   onRetry,
+  onRetryMessage,
+  onDiscardMessage,
+  peerTyping = false,
+  peerReadAtMs = null,
   endRef,
 }: DiscordMessageStreamProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -344,8 +149,12 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
   const [showJumpToBottom, setShowJumpToBottom] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const isNearBottomRef = useRef(true);
+  const [windowSize, setWindowSize] = useState(CHAT_WINDOW_SIZE);
+  const pendingScrollRestoreRef = useRef<number | null>(null);
+  const [unreadAnchorId, setUnreadAnchorId] = useState<string | null>(null);
+  const unreadResolvedForRoomRef = useRef<string | null>(null);
 
-  const visibleMessages = useMemo(() => {
+  const filteredMessages = useMemo(() => {
     const unblocked =
       !blockedSenderKeys || blockedSenderKeys.size === 0
         ? messages
@@ -357,6 +166,70 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
           );
     return filterChatMessages(unblocked, searchQuery);
   }, [blockedSenderKeys, messages, searchQuery]);
+
+  // Render only the newest slice; older history loads on demand so long chats stay fast.
+  const { visible: visibleMessages, hiddenCount } = useMemo(
+    () => (searchQuery.trim() ? { visible: filteredMessages, hiddenCount: 0 } : computeWindow(filteredMessages, windowSize)),
+    [filteredMessages, searchQuery, windowSize]
+  );
+
+  useEffect(() => {
+    setWindowSize(CHAT_WINDOW_SIZE);
+    setUnreadAnchorId(null);
+    unreadResolvedForRoomRef.current = null;
+  }, [roomId]);
+
+  // Work out the "new messages" divider once per room, from the previously stored read marker.
+  useEffect(() => {
+    if (!roomId || messages.length === 0 || unreadResolvedForRoomRef.current === roomId) return;
+    unreadResolvedForRoomRef.current = roomId;
+    const anchor = findUnreadAnchorId(
+      messages,
+      readLastRead(roomId),
+      (m) =>
+        Boolean(
+          (myFirebaseUid && m.senderFirebaseUid === myFirebaseUid) ||
+            (myAstralUid && (m.astralUid === myAstralUid || m.senderKey === myAstralUid))
+        )
+    );
+    setUnreadAnchorId(anchor);
+  }, [messages, roomId, myFirebaseUid, myAstralUid]);
+
+  // Advance the read marker while the person is looking at the newest messages.
+  useEffect(() => {
+    if (!roomId || messages.length === 0) return;
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    if (!isNearBottomRef.current) return;
+    writeLastRead(roomId, messages[messages.length - 1].createdAtMs);
+  }, [messages, roomId]);
+
+  const lastOwnMessage = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const m = messages[i];
+      if (
+        (myFirebaseUid && m.senderFirebaseUid === myFirebaseUid) ||
+        (myAstralUid && (m.astralUid === myAstralUid || m.senderKey === myAstralUid))
+      ) {
+        return m;
+      }
+    }
+    return null;
+  }, [messages, myFirebaseUid, myAstralUid]);
+
+  const loadEarlier = () => {
+    const el = scrollContainerRef.current;
+    pendingScrollRestoreRef.current = el ? el.scrollHeight - el.scrollTop : null;
+    setWindowSize((n) => n + CHAT_WINDOW_STEP);
+  };
+
+  // Keep the reading position steady when older messages are prepended.
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current;
+    if (el && pendingScrollRestoreRef.current !== null) {
+      el.scrollTop = el.scrollHeight - pendingScrollRestoreRef.current;
+      pendingScrollRestoreRef.current = null;
+    }
+  }, [visibleMessages]);
 
   const handleCopy = (msg: DiscordStreamMessage) => {
     const clean = formatReadableCopyText(msg.body);
@@ -382,6 +255,9 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     isNearBottomRef.current = distanceFromBottom <= 140;
     setShowJumpToBottom(distanceFromBottom > 160);
+    if (el.scrollTop < 80 && hiddenCount > 0 && pendingScrollRestoreRef.current === null) {
+      loadEarlier();
+    }
   };
 
   // Pin latest message directly above the composer as the soft keyboard resizes the pane
@@ -405,7 +281,9 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
 
   const jumpToLatest = () => {
     isNearBottomRef.current = true;
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    const reduceMotion =
+      typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    endRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'end' });
   };
 
   return (
@@ -417,7 +295,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
       >
         <div className="flex-1 flex flex-col justify-end py-3">
           {statusNote ? (
-            <div className="my-auto py-12 px-6 text-center max-w-md mx-auto space-y-2.5">
+            <div className="my-auto py-12 px-6 text-center max-w-md mx-auto space-y-3">
               <div className="w-12 h-12 mx-auto rounded-2xl bg-[var(--surface)] border border-[var(--border-soft)] flex items-center justify-center text-[var(--gold-ink)]">
                 <GoldIcon name="chat" className="w-5 h-5" />
               </div>
@@ -427,7 +305,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
           ) : loading && visibleMessages.length === 0 ? (
             <div className="px-4 sm:px-6 space-y-5 my-auto">
               {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="flex items-start gap-3.5 animate-pulse">
+                <div key={i} className="flex items-start gap-4 animate-pulse">
                   <div className="w-10 h-10 rounded-full bg-[var(--surface)] shrink-0" />
                   <div className="flex-1 space-y-2 pt-1">
                     <div className="h-3 w-28 rounded bg-[var(--surface)]" />
@@ -440,13 +318,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
             <div className="my-auto py-12 px-6 text-center space-y-3">
               <p className="text-xs font-semibold text-[var(--bad)]">{error}</p>
               {onRetry && (
-                <button
-                  type="button"
-                  onClick={onRetry}
-                  className="px-4 py-2 rounded-xl bg-[var(--surface)] hover:bg-[var(--card-hover)] text-xs font-semibold text-[var(--ink)] cursor-pointer"
-                >
-                  Retry
-                </button>
+                <Button onClick={onRetry}>Try again</Button>
               )}
             </div>
           ) : (
@@ -454,7 +326,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
               {/* Channel Intro Welcome Block / Real 1-on-1 DM Profile Card */}
               {!searchQuery.trim() ? (
                 dmMode && dmRecipient ? (
-                  <div className="px-5 pt-7 pb-5 text-center flex flex-col items-center gap-2.5">
+                  <div className="px-5 pt-7 pb-5 text-center flex flex-col items-center gap-3">
                     <button
                       type="button"
                       onClick={() => {
@@ -472,7 +344,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                         className="w-full h-full object-cover"
                       />
                     </button>
-                    <div className="space-y-0.5 max-w-xs">
+                    <div className="space-y-[var(--sp-0)] max-w-xs">
                       <h2 className="text-lg font-extrabold text-[var(--ink)] tracking-tight leading-snug">
                         <StyledPlayerName
                           name={dmRecipient.name}
@@ -491,18 +363,18 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                       <button
                         type="button"
                         onClick={() => onOpenPlayer(dmRecipient.uid!)}
-                        className="px-4 py-1.5 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] hover:border-[var(--gold2)]/45 text-xs font-bold text-[var(--ink)] cursor-pointer transition-colors"
+                        className="px-4 py-2 rounded-full bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] hover:border-[var(--gold2)]/45 text-xs font-bold text-[var(--ink)] cursor-pointer transition-colors"
                       >
                         View Profile
                       </button>
                     )}
-                    <p className="text-[11px] text-[var(--muted)]/85 max-w-xs leading-relaxed pt-1">
+                    <p className="text-[length:var(--fs-2xs)] text-[var(--muted)]/85 max-w-xs leading-relaxed pt-1">
                       Private messages stay on this device unless linked to Google in Settings.
                     </p>
                   </div>
                 ) : (
                   <div className="px-4 sm:px-6 pt-3 pb-4 border-b border-[var(--border-soft)] mb-2">
-                    <div className="flex items-center gap-3.5">
+                    <div className="flex items-center gap-4">
                       {channelCrestUrl ? (
                         <img
                           src={channelCrestUrl}
@@ -529,13 +401,13 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                   </div>
                 )
               ) : (
-                <div className="mx-3 sm:mx-5 mb-2 px-3.5 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--border-soft)] flex items-center justify-between gap-2 text-xs">
+                <div className="mx-3 sm:mx-5 mb-2 px-4 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--border-soft)] flex items-center justify-between gap-2 text-xs">
                   <span className="text-[var(--muted)] truncate">
                     Showing{' '}
                     <strong className="text-[var(--ink)] tabular-nums">
-                      {visibleMessages.length}
+                      {filteredMessages.length}
                     </strong>{' '}
-                    match{visibleMessages.length === 1 ? '' : 'es'} for &ldquo;{searchQuery.trim()}&rdquo;
+                    match{filteredMessages.length === 1 ? '' : 'es'} for &ldquo;{searchQuery.trim()}&rdquo;
                   </span>
                   {onClearSearch && (
                     <button
@@ -559,20 +431,22 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                   {!searchQuery.trim() && quickStarters && quickStarters.length > 0 && onQuickStarter && (
                     <div className="flex flex-wrap items-center justify-center gap-2 max-w-lg mx-auto">
                       {quickStarters.map((prompt) => (
-                        <button
-                          key={prompt}
-                          type="button"
-                          onClick={() => onQuickStarter(prompt)}
-                          className="px-3.5 py-2 rounded-xl bg-[var(--panel2)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] hover:border-[var(--gold2)]/45 text-xs font-semibold text-[var(--ink)] cursor-pointer transition-colors"
-                        >
+                        <Chip key={prompt} onClick={() => onQuickStarter(prompt)}>
                           {prompt}
-                        </button>
+                        </Chip>
                       ))}
                     </div>
                   )}
                 </div>
               ) : (
-                <div className="pb-2">
+                <div className="pb-2" role="log" aria-live="polite" aria-relevant="additions" aria-label={`Messages in ${channelTitle}`}>
+                  {hiddenCount > 0 && (
+                    <div className="flex justify-center py-2">
+                      <Button size="sm" onClick={loadEarlier}>
+                        Load earlier messages ({hiddenCount})
+                      </Button>
+                    </div>
+                  )}
                   {visibleMessages.map((msg, idx) => {
                     const prev = idx > 0 ? visibleMessages[idx - 1] : null;
                     const showDayDivider =
@@ -626,16 +500,16 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                     const renderBodyContent = () => (
                       <>
                         {msg.body && (
-                          <div className="text-[14px] leading-[1.5] text-[var(--ink)] break-words space-y-1">
+                          <div className="text-[length:var(--fs-md)] leading-[1.5] text-[var(--ink)] break-words space-y-1">
                             {blocks.map((blk, bIdx) => {
                               if (blk.type === 'codeblock') {
                                 return (
                                   <pre
                                     key={bIdx}
-                                    className="my-1.5 p-2.5 rounded-xl bg-[var(--panel2)] border border-[var(--border-soft)] font-mono text-[12px] text-[var(--ink)] overflow-x-auto"
+                                    className="my-1.5 p-3 rounded-xl bg-[var(--panel2)] border border-[var(--border-soft)] font-mono text-[length:var(--fs-xs)] text-[var(--ink)] overflow-x-auto"
                                   >
                                     {blk.lang && (
-                                      <div className="text-[10px] uppercase tracking-wider text-[var(--muted)] mb-1">
+                                      <div className="text-[length:var(--fs-2xs)] uppercase tracking-wider text-[var(--muted)] mb-1">
                                         {blk.lang}
                                       </div>
                                     )}
@@ -647,7 +521,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                 return (
                                   <div
                                     key={bIdx}
-                                    className="my-1 px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border-soft)] text-[var(--muted)] italic whitespace-pre-wrap"
+                                    className="my-1 px-3 py-2 rounded-lg bg-[var(--surface)] border border-[var(--border-soft)] text-[var(--muted)] italic whitespace-pre-wrap"
                                   >
                                     {renderInlineNodes(blk.children, jumbo, `q${bIdx}`)}
                                   </div>
@@ -688,7 +562,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                               />
                               {shouldBlurImg && (
                                 <span className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 text-white px-4 text-center">
-                                  <span className="px-3 py-1 rounded-full bg-black/75 border border-white/15 text-[11px] font-bold">
+                                  <span className="px-3 py-1 rounded-full bg-black/75 border border-white/15 text-[length:var(--fs-2xs)] font-bold">
                                     Tap to Reveal Media
                                   </span>
                                 </span>
@@ -697,7 +571,36 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                           </div>
                         )}
 
-                        {isReactionLive && roomId && myFirebaseUid && (
+                        {msg.status === 'sending' && (
+                          <p className="mt-1 text-[length:var(--fs-2xs)] text-[var(--muted)]" role="status">Sending…</p>
+                        )}
+                        {msg.status === 'failed' && (
+                          <p className="mt-1 text-[length:var(--fs-2xs)] text-[var(--bad)]" role="alert">
+                            Couldn’t send.{' '}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onRetryMessage?.(msg.id);
+                              }}
+                              className="font-bold underline cursor-pointer"
+                            >
+                              Tap to retry
+                            </button>
+                            {' · '}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDiscardMessage?.(msg.id);
+                              }}
+                              className="font-semibold underline cursor-pointer"
+                            >
+                              Discard
+                            </button>
+                          </p>
+                        )}
+                        {isReactionLive && roomId && myFirebaseUid && !msg.status && (
                           <MessageReactionBar
                             roomId={roomId}
                             messageId={msg.id}
@@ -717,9 +620,16 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                     if (dmMode) {
                       return (
                         <React.Fragment key={msg.id}>
+                          {unreadAnchorId === msg.id && (
+                            <div role="separator" aria-label="New messages" className="flex items-center gap-3 px-4 my-3 select-none">
+                              <span className="h-px flex-1 bg-[var(--bad)]/60" />
+                              <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--bad)]">New messages</span>
+                              <span className="h-px flex-1 bg-[var(--bad)]/60" />
+                            </div>
+                          )}
                           {showDayDivider && (
                             <div className="flex items-center justify-center px-4 my-4 select-none">
-                              <span className="px-3 py-1 rounded-full bg-[var(--panel2)]/90 border border-[var(--border-soft)] text-[11px] font-semibold text-[var(--muted)] tabular-nums">
+                              <span className="px-3 py-1 rounded-full bg-[var(--panel2)]/90 border border-[var(--border-soft)] text-[length:var(--fs-2xs)] font-semibold text-[var(--muted)] tabular-nums">
                                 {formatDiscordDayDivider(msg.createdAtMs)}
                               </span>
                             </div>
@@ -764,7 +674,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                               )}
 
                               <div
-                                className={`relative min-w-0 px-3.5 py-2 border transition-colors ${
+                                className={`relative min-w-0 px-4 py-2 border transition-colors ${
                                   isOwnMessage
                                     ? `bg-[color-mix(in_srgb,var(--gold2)_16%,var(--panel2))] border-[var(--gold2)]/35 ${
                                         grouped ? 'rounded-2xl rounded-tr-md' : 'rounded-2xl'
@@ -790,7 +700,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                         }
                                         title="Add reaction"
                                         aria-label="Add reaction"
-                                        className="px-2 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
+                                        className="px-2 py-1 text-[length:var(--fs-2xs)] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
                                       >
                                         ☺
                                       </button>
@@ -828,14 +738,14 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                       if (onReplyMessage) onReplyMessage(msg);
                                       else onReplyMention(msg.senderName);
                                     }}
-                                    className="px-2 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
+                                    className="px-2 py-1 text-[length:var(--fs-2xs)] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
                                   >
                                     Reply
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => handleCopy(msg)}
-                                    className="px-2 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
+                                    className="px-2 py-1 text-[length:var(--fs-2xs)] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
                                   >
                                     {copiedId === msg.id ? 'Copied' : 'Copy'}
                                   </button>
@@ -845,7 +755,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                       onClick={() => onDeleteMessage(msg.id)}
                                       title="Delete message"
                                       aria-label="Delete message"
-                                      className="px-2 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--bad)] hover:bg-[var(--surface)] cursor-pointer"
+                                      className="px-2 py-1 text-[length:var(--fs-2xs)] font-semibold text-[var(--muted)] hover:text-[var(--bad)] hover:bg-[var(--surface)] cursor-pointer"
                                     >
                                       ×
                                     </button>
@@ -853,7 +763,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                 </div>
 
                                 {msg.replyToSender && (
-                                  <div className="mb-1.5 pl-2 border-l-2 border-[var(--gold2)]/65 text-[11px] text-[var(--muted)] min-w-0">
+                                  <div className="mb-1.5 pl-2 border-l-2 border-[var(--gold2)]/65 text-[length:var(--fs-2xs)] text-[var(--muted)] min-w-0">
                                     <div className="font-bold text-[var(--gold-ink)] truncate">
                                       {msg.replyToSender}
                                     </div>
@@ -866,7 +776,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                 {renderBodyContent()}
 
                                 <div
-                                  className={`mt-1 text-[10px] tabular-nums select-none ${
+                                  className={`mt-1 text-[length:var(--fs-2xs)] tabular-nums select-none ${
                                     isOwnMessage
                                       ? 'text-right text-[var(--ink)]/55'
                                       : 'text-left text-[var(--muted)]/80'
@@ -880,12 +790,12 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                             {mobileExpanded && (
                               <div
                                 onClick={(e) => e.stopPropagation()}
-                                className={`lg:hidden mt-1.5 px-2.5 py-2 rounded-2xl bg-[var(--panel)] border border-[var(--border-soft)] shadow-xl flex flex-wrap items-center gap-1.5 max-w-[92%] ${
+                                className={`lg:hidden mt-1.5 px-3 py-2 rounded-2xl bg-[var(--panel)] border border-[var(--border-soft)] shadow-xl flex flex-wrap items-center gap-2 max-w-[92%] ${
                                   isOwnMessage ? 'justify-end' : 'ml-9 justify-start'
                                 }`}
                               >
                                 {roomId && myFirebaseUid && (
-                                  <div className="flex items-center gap-0.5">
+                                  <div className="flex items-center gap-[var(--sp-0)]">
                                     {QUICK_REACTION_EMOJIS.map((em) => (
                                       <button
                                         key={em}
@@ -913,14 +823,14 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                     if (onReplyMessage) onReplyMessage(msg);
                                     else onReplyMention(msg.senderName);
                                   }}
-                                  className="px-2.5 py-1 rounded-lg bg-[var(--surface)] text-[11px] font-bold text-[var(--ink)] cursor-pointer"
+                                  className="px-3 py-1 rounded-lg bg-[var(--surface)] text-[length:var(--fs-2xs)] font-bold text-[var(--ink)] cursor-pointer"
                                 >
                                   Reply
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleCopy(msg)}
-                                  className="px-2.5 py-1 rounded-lg bg-[var(--surface)] text-[11px] font-bold text-[var(--ink)] cursor-pointer"
+                                  className="px-3 py-1 rounded-lg bg-[var(--surface)] text-[length:var(--fs-2xs)] font-bold text-[var(--ink)] cursor-pointer"
                                 >
                                   {copiedId === msg.id ? 'Copied' : 'Copy'}
                                 </button>
@@ -931,7 +841,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                       setActiveMobileActionsId(null);
                                       onDeleteMessage(msg.id);
                                     }}
-                                    className="px-2.5 py-1 rounded-lg bg-[var(--surface)] text-[11px] font-bold text-[var(--bad)] cursor-pointer"
+                                    className="px-3 py-1 rounded-lg bg-[var(--surface)] text-[length:var(--fs-2xs)] font-bold text-[var(--bad)] cursor-pointer"
                                   >
                                     Delete
                                   </button>
@@ -945,10 +855,17 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
 
                     return (
                       <React.Fragment key={msg.id}>
-                        {showDayDivider && (
+                        {unreadAnchorId === msg.id && (
+                            <div role="separator" aria-label="New messages" className="flex items-center gap-3 px-4 my-3 select-none">
+                              <span className="h-px flex-1 bg-[var(--bad)]/60" />
+                              <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--bad)]">New messages</span>
+                              <span className="h-px flex-1 bg-[var(--bad)]/60" />
+                            </div>
+                          )}
+                          {showDayDivider && (
                           <div className="flex items-center gap-3 px-4 sm:px-6 my-4 select-none">
                             <div className="flex-1 h-px bg-[var(--border-soft)]" />
-                            <span className="text-[11px] font-semibold text-[var(--muted)] tabular-nums">
+                            <span className="text-[length:var(--fs-2xs)] font-semibold text-[var(--muted)] tabular-nums">
                               {formatDiscordDayDivider(msg.createdAtMs)}
                             </span>
                             <div className="flex-1 h-px bg-[var(--border-soft)]" />
@@ -963,10 +880,10 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                             glassMode
                               ? grouped
                                 ? 'mx-2 sm:mx-4 px-3 sm:px-4 py-1 rounded-xl'
-                                : 'mx-2 sm:mx-4 mt-2 px-3 sm:px-4 py-2.5 rounded-2xl border'
+                                : 'mx-2 sm:mx-4 mt-2 px-3 sm:px-4 py-3 rounded-2xl border'
                               : grouped
                                 ? 'px-4 sm:px-6 py-[3px]'
-                                : 'px-4 sm:px-6 pt-2.5 pb-[3px] mt-1.5'
+                                : 'px-4 sm:px-6 pt-3 pb-[3px] mt-1.5'
                           } ${
                             mentionsMe
                               ? 'ring-1 ring-[var(--gold2)]/45 bg-[var(--gold2)]/[0.10] border-[var(--gold2)]/30 hover:bg-[var(--gold2)]/[0.14]'
@@ -991,7 +908,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                   }
                                   title="Add reaction"
                                   aria-label="Add reaction"
-                                  className="px-2.5 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
+                                  className="px-3 py-1 text-[length:var(--fs-2xs)] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
                                 >
                                   ☺
                                 </button>
@@ -1028,7 +945,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                               }}
                               title={`Reply to ${msg.senderName}`}
                               aria-label={`Reply to ${msg.senderName}`}
-                              className="px-2.5 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
+                              className="px-3 py-1 text-[length:var(--fs-2xs)] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
                             >
                               Reply
                             </button>
@@ -1038,7 +955,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                               onClick={() => handleCopy(msg)}
                               title="Copy message"
                               aria-label="Copy message"
-                              className="px-2.5 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
+                              className="px-3 py-1 text-[length:var(--fs-2xs)] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
                             >
                               {copiedId === msg.id ? 'Copied' : 'Copy'}
                             </button>
@@ -1049,7 +966,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                 onClick={() => onBlockSender(msg)}
                                 title={`Block ${msg.senderName}`}
                                 aria-label={`Block ${msg.senderName}`}
-                                className="px-2.5 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--bad)] hover:bg-[var(--surface)] cursor-pointer"
+                                className="px-3 py-1 text-[length:var(--fs-2xs)] font-semibold text-[var(--muted)] hover:text-[var(--bad)] hover:bg-[var(--surface)] cursor-pointer"
                               >
                                 Block
                               </button>
@@ -1061,7 +978,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                 onClick={() => onReportMessage(msg)}
                                 title="Report message"
                                 aria-label="Report message"
-                                className="px-2.5 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--gold-ink)] hover:bg-[var(--surface)] cursor-pointer"
+                                className="px-3 py-1 text-[length:var(--fs-2xs)] font-semibold text-[var(--muted)] hover:text-[var(--gold-ink)] hover:bg-[var(--surface)] cursor-pointer"
                               >
                                 Report
                               </button>
@@ -1073,7 +990,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                 onClick={() => onDeleteMessage(msg.id)}
                                 title="Delete message"
                                 aria-label="Delete message"
-                                className="px-2.5 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--bad)] hover:bg-[var(--surface)] cursor-pointer"
+                                className="px-3 py-1 text-[length:var(--fs-2xs)] font-semibold text-[var(--muted)] hover:text-[var(--bad)] hover:bg-[var(--surface)] cursor-pointer"
                               >
                                 ×
                               </button>
@@ -1082,7 +999,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
 
                           {/* Reply Reference Preview */}
                           {msg.replyToSender && (
-                            <div className="flex items-center gap-1.5 mb-1.5 pl-2 text-[11px] text-[var(--muted)] min-w-0">
+                            <div className="flex items-center gap-2 mb-1.5 pl-2 text-[length:var(--fs-2xs)] text-[var(--muted)] min-w-0">
                               <svg
                                 viewBox="0 0 16 16"
                                 fill="none"
@@ -1104,14 +1021,14 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                           )}
 
                           {grouped ? (
-                            <div className="flex items-start gap-3 sm:gap-3.5">
-                              <span className="w-9 sm:w-10 shrink-0 text-right pr-0.5 pt-0.5 text-[10px] text-[var(--muted)] tabular-nums opacity-0 group-hover:opacity-100 select-none">
+                            <div className="flex items-start gap-3 sm:gap-4">
+                              <span className="w-9 sm:w-10 shrink-0 text-right pr-[var(--sp-0)] pt-[var(--sp-0)] text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums opacity-0 group-hover:opacity-100 select-none">
                                 {formatDiscordCompactTime(msg.createdAtMs)}
                               </span>
                               <div className="min-w-0 flex-1">{renderBodyContent()}</div>
                             </div>
                           ) : (
-                            <div className="flex items-start gap-3 sm:gap-3.5">
+                            <div className="flex items-start gap-3 sm:gap-4">
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1140,7 +1057,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                         onOpenPlayer(msg.astralUid);
                                       }
                                     }}
-                                    className="text-[14px] font-bold hover:underline cursor-pointer"
+                                    className="text-[length:var(--fs-md)] font-bold hover:underline cursor-pointer"
                                   >
                                     <StyledPlayerName
                                       name={msg.senderName}
@@ -1150,7 +1067,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                     />
                                   </button>
                                   {customTag && <GoldTagChip tag={customTag} size="sm" />}
-                                  <span className="text-[11px] text-[var(--muted)] tabular-nums font-medium">
+                                  <span className="text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums font-medium">
                                     {formatDiscordHeaderTime(msg.createdAtMs)}
                                   </span>
                                 </div>
@@ -1188,7 +1105,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                   ))}
                                 </div>
                               )}
-                              <div className="flex flex-wrap items-center gap-1.5 ml-auto">
+                              <div className="flex flex-wrap items-center gap-2 ml-auto">
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1196,14 +1113,14 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                     if (onReplyMessage) onReplyMessage(msg);
                                     else onReplyMention(msg.senderName);
                                   }}
-                                  className="px-3 py-1.5 rounded-lg bg-[var(--surface)] text-xs font-bold text-[var(--ink)] cursor-pointer"
+                                  className="px-3 py-2 rounded-lg bg-[var(--surface)] text-xs font-bold text-[var(--ink)] cursor-pointer"
                                 >
                                   Reply
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleCopy(msg)}
-                                  className="px-3 py-1.5 rounded-lg bg-[var(--surface)] text-xs font-bold text-[var(--ink)] cursor-pointer"
+                                  className="px-3 py-2 rounded-lg bg-[var(--surface)] text-xs font-bold text-[var(--ink)] cursor-pointer"
                                 >
                                   {copiedId === msg.id ? 'Copied' : 'Copy'}
                                 </button>
@@ -1214,7 +1131,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                       setActiveMobileActionsId(null);
                                       onBlockSender(msg);
                                     }}
-                                    className="px-3 py-1.5 rounded-lg bg-[var(--surface)] text-xs font-bold text-[var(--bad)] cursor-pointer"
+                                    className="px-3 py-2 rounded-lg bg-[var(--surface)] text-xs font-bold text-[var(--bad)] cursor-pointer"
                                   >
                                     Block
                                   </button>
@@ -1226,7 +1143,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                                       setActiveMobileActionsId(null);
                                       onDeleteMessage(msg.id);
                                     }}
-                                    className="px-3 py-1.5 rounded-lg bg-[var(--surface)] text-xs font-bold text-[var(--bad)] cursor-pointer"
+                                    className="px-3 py-2 rounded-lg bg-[var(--surface)] text-xs font-bold text-[var(--bad)] cursor-pointer"
                                   >
                                     Delete
                                   </button>
@@ -1240,6 +1157,14 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
                   })}
                 </div>
               )}
+              {dmMode && peerTyping && (
+                <p className="px-5 pb-1 text-[length:var(--fs-xs)] text-[var(--muted)] italic" role="status" aria-live="polite">
+                  {dmRecipient?.name || 'They'} is typing…
+                </p>
+              )}
+              {dmMode && lastOwnMessage && isSeen(peerReadAtMs, lastOwnMessage.createdAtMs) && !lastOwnMessage.status && (
+                <p className="px-5 pb-1 text-right text-[length:var(--fs-2xs)] text-[var(--muted)]">Seen</p>
+              )}
               <div ref={endRef} />
             </>
           )}
@@ -1252,7 +1177,7 @@ export const DiscordMessageStream = React.memo(function DiscordMessageStream({
           type="button"
           onClick={jumpToLatest}
           aria-label="Jump to latest messages"
-          className="absolute bottom-3 right-4 z-20 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--panel)]/95 backdrop-blur-md border border-[var(--gold2)]/45 text-xs font-bold text-[var(--gold-ink)] shadow-xl hover:bg-[var(--card-hover)] cursor-pointer transition-all"
+          className="absolute bottom-3 right-4 z-20 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--panel)]/95 backdrop-blur-md border border-[var(--gold2)]/45 text-xs font-bold text-[var(--gold-ink)] shadow-xl hover:bg-[var(--card-hover)] cursor-pointer transition-all"
         >
           <span>Jump to latest</span>
           <span aria-hidden="true">↓</span>

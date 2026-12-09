@@ -205,7 +205,7 @@ export function StyleStudio({
                 });
                 onPreviewThemeChange?.(null);
               }}
-              className="btn-outline-gold px-3.5 py-2 text-xs cursor-pointer whitespace-nowrap"
+              className="btn-outline-gold px-4 py-2 text-xs cursor-pointer whitespace-nowrap"
             >
               Reset Preview
             </button>
@@ -237,7 +237,7 @@ export function StyleStudio({
               Picking a Profile Theme transforms buttons, progress bars &amp; accents across the whole app, plus your public Profile &amp; Leaderboard flair.
             </p>
           </div>
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
               disabled={saving}
@@ -252,7 +252,7 @@ export function StyleStudio({
               onClick={handleSave}
               className="btn-gold px-5 py-2 text-xs cursor-pointer whitespace-nowrap disabled:opacity-50"
             >
-              {saving ? 'Saving...' : 'Save Style'}
+              {saving ? 'Saving…' : 'Save changes'}
             </button>
           </div>
         </div>
@@ -294,7 +294,7 @@ export function StyleStudio({
           ]}
         />
 
-        <div className="rounded-2xl bg-[var(--card)] border border-[var(--border-soft)] p-3.5 space-y-2">
+        <div className="rounded-2xl bg-[var(--card)] border border-[var(--border-soft)] p-4 space-y-2">
           <div className="flex items-center justify-between text-xs tabular-nums">
             <span className="font-bold text-[var(--gold-ink)]">
               Theme-Reactive Progress &amp; Navigation Accent
@@ -327,7 +327,7 @@ export function StyleStudio({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => handleSelectTheme(th.id)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold cursor-pointer border transition-colors ${
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold cursor-pointer border transition-colors ${
                     selected
                       ? 'gold-fill border-transparent'
                       : 'bg-[var(--surface)] border-[var(--border-soft)] text-[var(--ink)] hover:border-[var(--gold2)]/60'
@@ -362,7 +362,7 @@ export function StyleStudio({
             onChange={(e) => setDraft((prev) => ({ ...prev, statusBubble: e.target.value }))}
             placeholder="Moonlit thoughts, grinding Tower Floor 40..."
             aria-label="Status bubble message"
-            className="w-full px-3.5 py-2 rounded-xl bg-[var(--panel)] border border-[var(--border-soft)] text-xs text-[var(--ink)]"
+            className="w-full px-4 py-2 rounded-xl bg-[var(--panel)] border border-[var(--border-soft)] text-xs text-[var(--ink)]"
           />
 
           <div className="flex flex-wrap gap-2">
@@ -374,7 +374,7 @@ export function StyleStudio({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setDraft((prev) => ({ ...prev, avatarDeco: d.id }))}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer border ${
+                  className={`inline-flex items-center gap-2 px-3 py-2 rounded-full text-xs font-bold cursor-pointer border ${
                     active
                       ? 'gold-fill border-transparent'
                       : 'bg-[var(--surface)] border-[var(--border-soft)] text-[var(--ink)] hover:border-[var(--gold2)]/60'
@@ -434,12 +434,12 @@ export function StyleStudio({
                       compact
                     />
                   </span>
-                  <span className="block text-[11px] text-[var(--muted)] truncate mt-0.5">
+                  <span className="block text-[length:var(--fs-2xs)] text-[var(--muted)] truncate mt-0.5">
                     {st.statusPreview || 'Astral Sovereign'}
                   </span>
                 </span>
 
-                <span className="relative z-10 shrink-0 px-2.5 py-1 rounded-full bg-black/55 border border-white/10 text-[10px] font-bold text-[var(--gold1)]">
+                <span className="relative z-10 shrink-0 px-3 py-1 rounded-full bg-black/55 border border-white/10 text-[length:var(--fs-2xs)] font-bold text-[var(--gold1)]">
                   {active ? 'Equipped' : st.label}
                 </span>
               </button>
@@ -477,7 +477,7 @@ export function StyleStudio({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => handleSelectShape(shape.id)}
-                className={`rounded-2xl bg-[var(--panel)]/85 border p-3.5 text-left cursor-pointer transition-all hover:-translate-y-0.5 flex flex-col justify-between gap-3 ${
+                className={`rounded-2xl bg-[var(--panel)]/85 border p-4 text-left cursor-pointer transition-all hover:-translate-y-0.5 flex flex-col justify-between gap-3 ${
                   selected
                     ? 'border-[var(--gold1)] ring-2 ring-[var(--gold1)]/45'
                     : 'border-[var(--border-soft)] hover:border-[var(--gold2)]/50'
@@ -490,10 +490,10 @@ export function StyleStudio({
                       isRadialCompact
                         ? 'w-[126px] h-[126px] !p-3 flex flex-col items-center justify-center'
                         : shape.id === 'bubble'
-                          ? 'w-full mb-2.5 !py-3.5'
+                          ? 'w-full mb-2.5 !py-4'
                           : shape.id === 'folder'
-                            ? 'w-full !mt-4 !py-3.5'
-                            : 'w-full !py-3.5'
+                            ? 'w-full !mt-4 !py-4'
+                            : 'w-full !py-4'
                     }`}
                   >
                     <div
@@ -505,7 +505,7 @@ export function StyleStudio({
                         {shape.label}
                       </span>
                       <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
+                        className={`text-[length:var(--fs-2xs)] font-bold px-2 py-[var(--sp-0)] rounded-full whitespace-nowrap shrink-0 ${
                           selected
                             ? 'gold-fill'
                             : shape.supportsProfileBox
@@ -519,7 +519,7 @@ export function StyleStudio({
                   </div>
                 </div>
 
-                <p className="text-xs leading-relaxed text-[var(--muted)] px-0.5">
+                <p className="text-xs leading-relaxed text-[var(--muted)] px-[var(--sp-0)]">
                   {shape.description}
                 </p>
               </button>
@@ -547,7 +547,7 @@ export function StyleStudio({
 
         <div className="space-y-4">
           <div className="space-y-2">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--gold1)]">Ranks &amp; Role Badges</div>
+            <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--gold1)]">Ranks &amp; Role Badges</div>
             <div className="flex flex-wrap gap-2">
               {rankTags.map((tag) => {
                 const accessCheck = canUseGoldTag(tag.id, access);
@@ -559,7 +559,7 @@ export function StyleStudio({
                     aria-pressed={active}
                     onClick={() => handleToggleTag(tag.id)}
                     title={accessCheck.lockLabel ? `${tag.label} (${accessCheck.lockLabel})` : tag.label}
-                    className={`relative cursor-pointer rounded-xl transition-transform inline-flex items-center gap-1.5 ${
+                    className={`relative cursor-pointer rounded-xl transition-transform inline-flex items-center gap-2 ${
                       !accessCheck.allowed
                         ? 'opacity-45 grayscale-[30%]'
                         : active
@@ -569,7 +569,7 @@ export function StyleStudio({
                   >
                     <GoldTagChip tag={tag} />
                     {accessCheck.lockLabel && (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/75 border border-white/10 text-[9px] font-bold text-white/80">
+                      <span className="inline-flex items-center gap-1 px-2 py-[var(--sp-0)] rounded-full bg-black/75 border border-white/10 text-[length:var(--fs-2xs)] font-bold text-white/80">
                         <GoldIcon name="lock" className="w-2.5 h-2.5" />
                         {accessCheck.lockLabel}
                       </span>
@@ -581,7 +581,7 @@ export function StyleStudio({
           </div>
 
           <div className="space-y-2">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#b084ff]">Special Tags</div>
+            <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[#b084ff]">Special Tags</div>
             <div className="flex flex-wrap gap-2">
               {specialTags.map((tag) => {
                 const accessCheck = canUseGoldTag(tag.id, access);
@@ -608,7 +608,7 @@ export function StyleStudio({
           </div>
 
           <div className="space-y-2">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#2fe0b0]">Level Badges</div>
+            <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[#2fe0b0]">Level Badges</div>
             <div className="flex flex-wrap gap-2">
               {levelTags.map((tag) => {
                 const accessCheck = canUseGoldTag(tag.id, access);

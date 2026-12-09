@@ -501,6 +501,31 @@ service cloud.firestore {
           );
       }
 
+      // Typing indicator + read receipts: DM participants only, each person writes only their own doc.
+      match /presence/{presenceUid} {
+        allow get, list: if isValidId(roomId) && isValidId(presenceUid)
+          && isVerifiedUser()
+          && get(/databases/$(database)/documents/chatRooms/$(roomId)).data.type == 'dm'
+          && (
+            get(/databases/$(database)/documents/chatRooms/$(roomId)).data.memberAUid == request.auth.uid ||
+            get(/databases/$(database)/documents/chatRooms/$(roomId)).data.memberBUid == request.auth.uid
+          );
+        allow create, update: if isValidId(roomId) && isValidId(presenceUid)
+          && isVerifiedUser()
+          && presenceUid == request.auth.uid
+          && get(/databases/$(database)/documents/chatRooms/$(roomId)).data.type == 'dm'
+          && (
+            get(/databases/$(database)/documents/chatRooms/$(roomId)).data.memberAUid == request.auth.uid ||
+            get(/databases/$(database)/documents/chatRooms/$(roomId)).data.memberBUid == request.auth.uid
+          )
+          && incoming().keys().hasOnly(['uid', 'typingAt', 'readAt'])
+          && incoming().uid == request.auth.uid
+          && (!('typingAt' in incoming()) || incoming().typingAt is timestamp)
+          && (!('readAt' in incoming()) || incoming().readAt is timestamp);
+        allow delete: if isValidId(roomId) && isValidId(presenceUid)
+          && isVerifiedUser() && presenceUid == request.auth.uid;
+      }
+
       match /messages/{messageId} {
         allow get: if isValidId(roomId) && isValidId(messageId)
           && isVerifiedUser()

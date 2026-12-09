@@ -62,7 +62,7 @@ export function RewardSummaryModal({ reward, onClose }: RewardSummaryModalProps)
           </div>
 
           <div className="flex items-start justify-between gap-3">
-            <div className="inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-[var(--gold1)]">
+            <div className="inline-flex items-center gap-2 text-[length:var(--fs-2xs)] font-extrabold uppercase tracking-[0.14em] text-[var(--gold1)]">
               <span className="w-6 h-6 rounded-full gold-fill flex items-center justify-center shrink-0">
                 <GoldIcon name={meta.icon} className="w-3.5 h-3.5" />
               </span>
@@ -81,7 +81,7 @@ export function RewardSummaryModal({ reward, onClose }: RewardSummaryModalProps)
           {reward.imageUrl && (
             <div className="flex justify-center py-1">
               <div
-                className="w-28 h-28 rounded-2xl overflow-hidden border border-[var(--gold2)]/50 p-1.5"
+                className="w-28 h-28 rounded-2xl overflow-hidden border border-[var(--gold2)]/50 p-2"
                 style={{
                   background:
                     'none',
@@ -105,7 +105,7 @@ export function RewardSummaryModal({ reward, onClose }: RewardSummaryModalProps)
           </div>
 
           {reward.rewards.length > 0 && (
-            <div className="rounded-2xl bg-[var(--surface)] border border-[var(--gold2)]/35 p-3 space-y-1.5">
+            <div className="rounded-2xl bg-[var(--surface)] border border-[var(--gold2)]/35 p-3 space-y-2">
               {reward.rewards.map((line, idx) => (
                 <div
                   key={`${line}_${idx}`}
@@ -122,7 +122,7 @@ export function RewardSummaryModal({ reward, onClose }: RewardSummaryModalProps)
             <p className="text-xs text-center text-[var(--muted)]">{reward.note}</p>
           )}
 
-          <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+          <div className="flex flex-col sm:flex-row gap-3 pt-1">
             {reward.onAction && reward.actionLabel && (
               <button
                 type="button"
@@ -131,7 +131,7 @@ export function RewardSummaryModal({ reward, onClose }: RewardSummaryModalProps)
                   onClose();
                   fn?.();
                 }}
-                className="btn-outline-gold flex-1 py-2.5 text-xs font-extrabold cursor-pointer"
+                className="btn-outline-gold flex-1 py-3 text-xs font-extrabold cursor-pointer"
               >
                 {reward.actionLabel}
               </button>
@@ -139,7 +139,7 @@ export function RewardSummaryModal({ reward, onClose }: RewardSummaryModalProps)
             <button
               type="button"
               onClick={onClose}
-              className="btn-gold flex-1 py-2.5 text-xs font-extrabold cursor-pointer"
+              className="btn-gold flex-1 py-3 text-xs font-extrabold cursor-pointer"
             >
               Continue
             </button>

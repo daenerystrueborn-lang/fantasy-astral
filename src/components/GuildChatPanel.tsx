@@ -79,7 +79,7 @@ export function GuildChatPanel({
       setMessages(list);
       lastTsRef.current = list.length > 0 ? list[list.length - 1].createdAt : 0;
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to load guild chat.');
+      setErrorMsg(err instanceof Error ? err.message : 'Couldn’t load guild chat. Check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -228,7 +228,7 @@ export function GuildChatPanel({
       <div
         className={`${
           embedded ? 'flex-1 min-h-0' : 'border-t border-b border-[var(--border-soft)] py-14 -mx-4 sm:-mx-6'
-        } bg-[var(--bg)] flex flex-col items-center justify-center p-8 text-center space-y-2.5`}
+        } bg-[var(--bg)] flex flex-col items-center justify-center p-8 text-center space-y-3`}
       >
         <div className="w-11 h-11 rounded-2xl bg-[var(--surface)] border border-[var(--border-soft)] flex items-center justify-center text-[var(--muted)]">
           <GoldIcon name="lock" className="w-5 h-5" />
@@ -261,7 +261,7 @@ export function GuildChatPanel({
           <button
             type="button"
             onClick={() => void loadInitial()}
-            className="px-2.5 py-1 rounded-lg bg-[var(--surface)] hover:bg-[var(--card-hover)] text-[11px] font-semibold text-[var(--ink)] cursor-pointer shrink-0"
+            className="px-3 py-1 rounded-lg bg-[var(--surface)] hover:bg-[var(--card-hover)] text-[length:var(--fs-2xs)] font-semibold text-[var(--ink)] cursor-pointer shrink-0"
           >
             Refresh
           </button>

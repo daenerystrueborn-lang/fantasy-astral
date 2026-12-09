@@ -547,7 +547,7 @@ export function ShopItemArtwork({
             else setFailed(true);
           }}
           onError={() => setFailed(true)}
-          className={`w-full h-full object-contain p-1.5 transition-opacity duration-200 ${
+          className={`w-full h-full object-contain p-2 transition-opacity duration-200 ${
             loaded ? 'opacity-100' : 'opacity-0 absolute inset-0'
           }`}
         />

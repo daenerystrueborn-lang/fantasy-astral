@@ -29,6 +29,9 @@ import {
   type GoldIconName,
 } from './components/Icons';
 import { LaunchLoader } from './components/LaunchLoader';
+import { Toast } from './components/ui/Toast';
+import { useLaunchBoot } from './hooks/useLaunchBoot';
+import { useToast } from './hooks/useToast';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import type { ProfileSubTab } from './components/ProfileView';
 import type { RewardSummaryPayload } from './components/RewardSummaryModal';
@@ -60,12 +63,28 @@ const ShopView = lazy(loadShopView);
 const GlobalSearchModal = lazy(loadGlobalSearchModal);
 const NotificationCenterModal = lazy(loadNotificationCenterModal);
 const RewardSummaryModal = lazy(loadRewardSummaryModal);
+
+const warmCoreViews = () =>
+  Promise.allSettled([
+    loadShopView(),
+    loadSeasonView(),
+    loadGuildsView(),
+    loadChatView(),
+    loadProfileView(),
+    loadLeaderboardView(),
+    loadPokemonView(),
+    loadLoginView(),
+    loadPlayerProfileView(),
+    loadPremiumView(),
+  ]);
+const warmModalViews = () =>
+  Promise.allSettled([loadGlobalSearchModal(), loadNotificationCenterModal(), loadRewardSummaryModal()]);
 import {
-  CORE_LOCAL_ARTWORK_URLS,
-  collectBootPreloadImageUrls,
-  computeBootProgressPercent,
-  preloadImageAndDecode,
-} from './engine/bootPreload';
+  clearWorldSnapshot,
+  keepIfEqual,
+  loadWorldSnapshot,
+  saveWorldSnapshot,
+} from './engine/worldSnapshot';
 import {
   buildAppRouteUrl,
   getScreenKey,
@@ -130,6 +149,7 @@ import {
   patchBotProfile,
   resetMyPlayerStyle,
   saveMyPlayerStyle,
+  installSessionLifecycleFlush,
   setUnauthorizedHandler,
   spinBotBanner,
   syncBotCharactersAndSeason,
@@ -163,6 +183,7 @@ import {
   registerNotificationServiceWorker,
   requestSystemNotificationPermission,
 } from './services/notificationService';
+import { useWorldState } from './hooks/useWorldState';
 
 const PREFS_KEY = 'astral_fantasy_prefs_v1';
 const NOTIFICATIONS_KEY = 'astral_fantasy_notifications_v1';
@@ -302,20 +323,8 @@ export default function App() {
       initialRoute.chatChannel === 'dm' &&
       Boolean(initialRoute.chatTargetUid)
   );
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [loadingWorld, setLoadingWorld] = useState(true);
-  const [initialWorldDone, setInitialWorldDone] = useState(false);
-  const [bootFontsReady, setBootFontsReady] = useState(false);
-  const [bootChunksReady, setBootChunksReady] = useState(false);
-  const [bootImagesReady, setBootImagesReady] = useState(false);
-  const [bootImageCounts, setBootImageCounts] = useState<{ loaded: number; total: number }>({
-    loaded: 0,
-    total: 0,
-  });
-  const bootImagePreloadStartedRef = useRef(false);
-  const [minBootElapsed, setMinBootElapsed] = useState(false);
-  const [launchFading, setLaunchFading] = useState(false);
-  const [launchMounted, setLaunchMounted] = useState(true);
+  const { toast, showToast, dismissToast } = useToast();
+  const { loadingWorld, setLoadingWorld, initialWorldDone, setInitialWorldDone, meta, setMeta, season, setSeason, seasonRoster, setSeasonRoster, characters, setCharacters, shopItems, setShopItems, leaderboard, setLeaderboard, premiumPlans, setPremiumPlans, gemPackages, setGemPackages, pokemonRegions, setPokemonRegions, pokemonStarters, setPokemonStarters, guilds, setGuilds } = useWorldState();
   const [claimingQuestIds, setClaimingQuestIds] = useState<Set<string>>(() => new Set());
   const [rewardSummary, setRewardSummary] = useState<RewardSummaryPayload | null>(null);
   const syncSeqRef = useRef(0);
@@ -329,17 +338,6 @@ export default function App() {
   const scrollAnchorYRef = useRef(0);
   const floatingNavHiddenRef = useRef(false);
 
-  const [meta, setMeta] = useState<BotMetaInfo | undefined>(undefined);
-  const [season, setSeason] = useState<SeasonEntry | undefined>(undefined);
-  const [seasonRoster, setSeasonRoster] = useState<CharacterEntry[]>([]);
-  const [characters, setCharacters] = useState<CharacterEntry[]>([]);
-  const [shopItems, setShopItems] = useState<ShopEntry[]>([]);
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
-  const [premiumPlans, setPremiumPlans] = useState<PremiumPlan[]>([]);
-  const [gemPackages, setGemPackages] = useState<GemPackage[]>([]);
-  const [pokemonRegions, setPokemonRegions] = useState<PokemonRegion[]>([]);
-  const [pokemonStarters, setPokemonStarters] = useState<PokemonStarter[]>([]);
-  const [guilds, setGuilds] = useState<GuildSummary[]>([]);
   const [quests, setQuests] = useState<QuestProgressItem[]>([]);
   const [playerStyles, setPlayerStyles] = useState<Record<string, PlayerCosmetics>>({});
   const [rankings, setRankings] = useState<Record<string, { position: number; of: number }> | undefined>(
@@ -450,188 +448,18 @@ export default function App() {
     root.setAttribute('data-theme', 'dark');
   }, [state.settings.reduceMotion, activeAppTheme]);
 
-  useEffect(() => {
-    if (!toastMsg) return;
-    const t = window.setTimeout(() => setToastMsg(null), 2800);
-    return () => window.clearTimeout(t);
-  }, [toastMsg]);
-
-  useEffect(() => {
-    let active = true;
-    const minTimer = window.setTimeout(() => {
-      if (active) setMinBootElapsed(true);
-    }, 320);
-
-    // Hard safety cap so slow or offline phones never stay stuck on the splash screen
-    const maxTimer = window.setTimeout(() => {
-      if (!active) return;
-      setMinBootElapsed(true);
-      setBootFontsReady(true);
-      setBootChunksReady(true);
-      setBootImagesReady(true);
-      setLaunchFading(true);
-    }, 9000);
-
-    // Warm typography
-    const fontsReadyPromise =
-      typeof document !== 'undefined' && document.fonts?.ready
-        ? document.fonts.ready.catch(() => undefined)
-        : Promise.resolve();
-    const fontTimeout = window.setTimeout(() => {
-      if (active) setBootFontsReady(true);
-    }, 1800);
-    void fontsReadyPromise.then(() => {
-      window.clearTimeout(fontTimeout);
-      if (active) setBootFontsReady(true);
-    });
-
-    // Immediately warm core local hero art while world API loads
-    for (const heroUrl of CORE_LOCAL_ARTWORK_URLS) {
-      void preloadImageAndDecode(heroUrl, 3200);
-    }
-
-    // Pre-warm all core lazy tab chunks so switching views never flashes blank screens
-    const chunkTimeout = window.setTimeout(() => {
-      if (active) setBootChunksReady(true);
-    }, 3500);
-    void Promise.allSettled([
-      loadShopView(),
-      loadSeasonView(),
-      loadGuildsView(),
-      loadChatView(),
-      loadProfileView(),
-      loadLeaderboardView(),
-      loadPokemonView(),
-      loadLoginView(),
-      loadPlayerProfileView(),
-      loadPremiumView(),
-    ]).then(() => {
-      window.clearTimeout(chunkTimeout);
-      if (active) setBootChunksReady(true);
-      // Warm modal chunks quietly afterwards
-      void Promise.allSettled([
-        loadGlobalSearchModal(),
-        loadNotificationCenterModal(),
-        loadRewardSummaryModal(),
-      ]);
-    });
-
-    return () => {
-      active = false;
-      window.clearTimeout(minTimer);
-      window.clearTimeout(maxTimer);
-      window.clearTimeout(fontTimeout);
-      window.clearTimeout(chunkTimeout);
-    };
-  }, []);
-
-  // Once the first world payload settles, preload & decode priority artwork behind LaunchLoader
-  useEffect(() => {
-    if (!initialWorldDone || bootImagePreloadStartedRef.current) return;
-    bootImagePreloadStartedRef.current = true;
-    let active = true;
-
-    const urls = collectBootPreloadImageUrls({
-      playerAvatarUrl: stateRef.current.pfpUrl,
-      playerBannerUrl: stateRef.current.bannerUrl,
-      seasonRosterUrls: seasonRoster.map((c) => c.image),
-      characterUrls: characters.map((c) => c.image),
-      shopItemUrls: shopItems.map((i) => i.image),
-      guildUrls: guilds.flatMap((g) => [g.images?.banner, g.images?.pfp, g.image]),
-      leaderboardAvatarUrls: leaderboard.map((l) => l.avatarUrl),
-      maxImages: 36,
-    });
-
-    if (urls.length === 0) {
-      setBootImagesReady(true);
-      return;
-    }
-
-    setBootImageCounts({ loaded: 0, total: urls.length });
-    const safetyTimer = window.setTimeout(() => {
-      if (active) setBootImagesReady(true);
-    }, 5200);
-
-    let cursor = 0;
-    let completed = 0;
-    const concurrency = Math.min(6, urls.length);
-
-    const runWorker = async () => {
-      while (active && cursor < urls.length) {
-        const nextUrl = urls[cursor++];
-        await preloadImageAndDecode(nextUrl, 3200);
-        if (!active) return;
-        completed += 1;
-        setBootImageCounts({ loaded: completed, total: urls.length });
-      }
-    };
-
-    void Promise.all(Array.from({ length: concurrency }, () => runWorker())).then(() => {
-      window.clearTimeout(safetyTimer);
-      if (active) setBootImagesReady(true);
-    });
-
-    return () => {
-      active = false;
-      window.clearTimeout(safetyTimer);
-    };
-  }, [characters, guilds, initialWorldDone, leaderboard, seasonRoster, shopItems]);
-
-  useEffect(() => {
-    if (!launchMounted || launchFading) return;
-    if (
-      minBootElapsed &&
-      initialWorldDone &&
-      bootFontsReady &&
-      bootChunksReady &&
-      bootImagesReady
-    ) {
-      let raf2 = 0;
-      const raf1 = window.requestAnimationFrame(() => {
-        raf2 = window.requestAnimationFrame(() => {
-          setLaunchFading(true);
-        });
-      });
-      return () => {
-        window.cancelAnimationFrame(raf1);
-        if (raf2) window.cancelAnimationFrame(raf2);
-      };
-    }
-  }, [
-    bootChunksReady,
-    bootFontsReady,
-    bootImagesReady,
+  const { launchMounted, launchFading, bootProgress, bootStatus } = useLaunchBoot({
     initialWorldDone,
-    launchFading,
-    launchMounted,
-    minBootElapsed,
-  ]);
-
-  useEffect(() => {
-    if (!launchFading || !launchMounted) return;
-    const unmountTimer = window.setTimeout(() => setLaunchMounted(false), 230);
-    return () => window.clearTimeout(unmountTimer);
-  }, [launchFading, launchMounted]);
-
-  const bootProgress = launchFading
-    ? 100
-    : computeBootProgressPercent({
-        worldReady: initialWorldDone,
-        fontsReady: bootFontsReady,
-        chunksReady: bootChunksReady,
-        loadedImages: bootImageCounts.loaded,
-        totalImages: bootImageCounts.total,
-      });
-
-  const bootStatus = launchFading || bootProgress >= 100
-    ? 'Ready'
-    : !initialWorldDone
-      ? 'Connecting to realm…'
-      : !bootChunksReady || !bootFontsReady
-        ? 'Preparing screens…'
-        : bootImageCounts.total > 0 && bootImageCounts.loaded < bootImageCounts.total
-          ? 'Loading artwork…'
-          : 'Finalizing display…';
+    playerAvatarUrl: state.pfpUrl,
+    playerBannerUrl: state.bannerUrl,
+    seasonRoster,
+    characters,
+    shopItems,
+    guilds,
+    leaderboard,
+    warmViews: warmCoreViews,
+    warmModals: warmModalViews,
+  });
 
   useEffect(() => {
     floatingNavHiddenRef.current = false;
@@ -750,8 +578,6 @@ export default function App() {
       root.removeAttribute('data-chat-locked');
     };
   }, [tab]);
-
-  const showToast = (msg: string) => setToastMsg(msg);
 
   const syncRouteToUrl = useCallback((route: AppRoute, replace = false) => {
     try {
@@ -1136,6 +962,8 @@ export default function App() {
     }
   }, [firebaseUser, state.signedIn, state.uid, state.settings.name, state.pfpUrl]);
 
+  useEffect(() => installSessionLifecycleFlush(), []);
+
   useEffect(() => {
     setUnauthorizedHandler(() => {
       let clearedActiveSession = false;
@@ -1156,6 +984,7 @@ export default function App() {
         } catch {
           // ignore storage failure
         }
+        clearWorldSnapshot();
         lastSignedInUidRef.current = '';
         prevLevelRef.current = null;
         setRawBotInventory([]);
@@ -1165,7 +994,7 @@ export default function App() {
         setPreviewProfileTheme(null);
         setTab('login');
         syncRouteToUrl({ tab: 'login' }, true);
-        setToastMsg('Session expired. Please sign in again.');
+        showToast('Session expired. Sign in again to continue.');
       }
     });
     return () => setUnauthorizedHandler(null);
@@ -1173,6 +1002,11 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
       if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
@@ -1232,17 +1066,34 @@ export default function App() {
         if (seq !== syncSeqRef.current) return;
 
         setPlayerStyles((prev) => ({ ...prev, ...stylesMap }));
-        if (world.meta) setMeta(world.meta);
-        if (world.season) setSeason(world.season);
-        if (world.seasonRoster) setSeasonRoster(world.seasonRoster);
-        if (world.characters) setCharacters(world.characters);
-        if (world.shopItems) setShopItems(world.shopItems);
-        if (world.leaderboard) setLeaderboard(world.leaderboard);
-        if (world.premiumPlans) setPremiumPlans(world.premiumPlans);
-        if (world.gemPackages) setGemPackages(world.gemPackages);
-        if (world.pokemonRegions) setPokemonRegions(world.pokemonRegions);
-        if (world.pokemonStarters) setPokemonStarters(world.pokemonStarters);
-        if (world.guilds) setGuilds(world.guilds);
+        // Only swap in data that actually changed, so a quiet background refresh never re-renders
+        // (or flashes) a screen that already shows the same content.
+        if (world.meta) setMeta((prev) => keepIfEqual(prev, world.meta));
+        if (world.season) setSeason((prev) => keepIfEqual(prev, world.season));
+        if (world.seasonRoster) setSeasonRoster((prev) => keepIfEqual(prev, world.seasonRoster!));
+        if (world.characters) setCharacters((prev) => keepIfEqual(prev, world.characters!));
+        if (world.shopItems) setShopItems((prev) => keepIfEqual(prev, world.shopItems!));
+        if (world.leaderboard) setLeaderboard((prev) => keepIfEqual(prev, world.leaderboard!));
+        if (world.premiumPlans) setPremiumPlans((prev) => keepIfEqual(prev, world.premiumPlans!));
+        if (world.gemPackages) setGemPackages((prev) => keepIfEqual(prev, world.gemPackages!));
+        if (world.pokemonRegions) setPokemonRegions((prev) => keepIfEqual(prev, world.pokemonRegions!));
+        if (world.pokemonStarters) setPokemonStarters((prev) => keepIfEqual(prev, world.pokemonStarters!));
+        if (world.guilds) setGuilds((prev) => keepIfEqual(prev, world.guilds!));
+        if (world.connected) {
+          saveWorldSnapshot({
+            meta: world.meta,
+            season: world.season,
+            seasonRoster: world.seasonRoster,
+            characters: world.characters,
+            shopItems: world.shopItems,
+            leaderboard: world.leaderboard,
+            premiumPlans: world.premiumPlans,
+            gemPackages: world.gemPackages,
+            pokemonRegions: world.pokemonRegions,
+            pokemonStarters: world.pokemonStarters,
+            guilds: world.guilds,
+          });
+        }
         if (world.quests) setQuests(world.quests);
         if (world.rankings) setRankings(world.rankings);
 
@@ -1593,7 +1444,7 @@ export default function App() {
         rewardLabel: res.rewardLabel,
       };
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to spin banner.');
+      showToast(err instanceof Error ? err.message : 'Couldn’t spin banner. Check your connection and try again.');
     }
   };
 
@@ -1670,7 +1521,7 @@ export default function App() {
       showToast(res.message ?? `Equipped ${stack.name}.`);
     } catch (err) {
       setState((prev) => ({ ...prev, equippedGear: prevGear, inventory: prevInv }));
-      showToast(err instanceof Error ? err.message : 'Unable to equip item.');
+      showToast(err instanceof Error ? err.message : 'Couldn’t equip item. Check your connection and try again.');
     }
   };
 
@@ -1693,7 +1544,7 @@ export default function App() {
       showToast(res.message ?? `Unequipped ${slot}.`);
     } catch (err) {
       setState((prev) => ({ ...prev, equippedGear: prevGear, inventory: prevInv }));
-      showToast(err instanceof Error ? err.message : 'Unable to unequip.');
+      showToast(err instanceof Error ? err.message : 'Couldn’t unequip. Check your connection and try again.');
     }
   };
 
@@ -1704,7 +1555,7 @@ export default function App() {
       await syncPlayerOnly();
       showToast(res.message ?? `Used ${stack.name}.`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to use item.');
+      showToast(err instanceof Error ? err.message : 'Couldn’t use item. Check your connection and try again.');
     }
   };
 
@@ -1717,7 +1568,7 @@ export default function App() {
     const prevChest = adventureChestItems;
     const transfer = applyAdventureBoxTransfer(prevBag, prevChest, item, direction, qty);
     if (!transfer.ok) {
-      showToast(transfer.error || 'Unable to move item.');
+      showToast(transfer.error || 'Couldn’t move item. Check your connection and try again.');
       return;
     }
     setState((prev) => ({ ...prev, inventory: transfer.nextBag }));
@@ -1760,9 +1611,9 @@ export default function App() {
     try {
       await patchBotProfile(state.settings.botApiUrl, patch);
       await syncPlayerOnly();
-      showToast('Profile updated on Bot Server.');
+      showToast('Saved');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to update profile.');
+      showToast(err instanceof Error ? err.message : 'Couldn’t update profile. Check your connection and try again.');
     }
   };
 
@@ -1794,9 +1645,9 @@ export default function App() {
         syncStyleToFirestore(firebaseUser.uid, saved.style).catch(() => {});
       }
       setPreviewProfileTheme(null);
-      showToast('Profile style saved and applied across the app.');
+      showToast('Saved');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to save style.');
+      showToast(err instanceof Error ? err.message : 'Couldn’t save style. Check your connection and try again.');
     }
   };
 
@@ -1813,7 +1664,7 @@ export default function App() {
       setPreviewProfileTheme(null);
       showToast('Profile style reset to default Gold.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to reset style.');
+      showToast(err instanceof Error ? err.message : 'Couldn’t reset style. Check your connection and try again.');
     }
   };
 
@@ -1824,6 +1675,7 @@ export default function App() {
     } catch {
       // ignore storage failure
     }
+    clearWorldSnapshot();
     await logoutBotSession(state.settings.botApiUrl).catch(() => {});
     invalidateBotWorldCache();
     setQuests([]);
@@ -1871,7 +1723,7 @@ export default function App() {
                 type="button"
                 onClick={() => handleNavigate('home')}
                 aria-label="Astral Fantasy Home"
-                className="flex items-center gap-2.5 cursor-pointer group shrink-0 whitespace-nowrap"
+                className="flex items-center gap-3 cursor-pointer group shrink-0 whitespace-nowrap"
               >
                 <AstralBrandMark className="w-8 h-8 shrink-0" />
                 <span className="font-display text-base font-black tracking-tight text-[var(--ink)] group-hover:text-[var(--gold-ink)] transition-colors">
@@ -1894,7 +1746,7 @@ export default function App() {
                     }
                     handleBack();
                   }}
-                  className="inline-flex items-center gap-1 pl-2.5 pr-3 py-1 rounded-lg bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-xs font-semibold text-[var(--ink)] cursor-pointer whitespace-nowrap transition-colors"
+                  className="inline-flex items-center gap-1 pl-3 pr-3 py-1 rounded-lg bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-xs font-semibold text-[var(--ink)] cursor-pointer whitespace-nowrap transition-colors"
                 >
                   <GoldIcon name="back" className="w-3.5 h-3.5 text-[var(--gold-ink)]" />
                   <span>Back</span>
@@ -1913,7 +1765,7 @@ export default function App() {
                     type="button"
                     onClick={() => (item.id === 'chat' ? handleOpenChat('global') : handleNavigate(item.id))}
                     aria-current={active ? 'page' : undefined}
-                    className={`relative px-3 py-1.5 rounded-lg text-[13px] font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors inline-flex items-center gap-1.5 ${
+                    className={`relative px-3 py-2 rounded-lg text-[length:var(--fs-sm)] font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors inline-flex items-center gap-2 ${
                       active
                         ? 'text-[var(--gold-ink)] bg-[var(--surface)]'
                         : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)]'
@@ -1921,7 +1773,7 @@ export default function App() {
                   >
                     <span>{item.label}</span>
                     {showBadge && (
-                      <span className="px-1.5 py-0.2 rounded-full bg-[var(--gold2)] text-[var(--gold-text)] text-[10px] font-extrabold tabular-nums">
+                      <span className="px-2 py-0.2 rounded-full bg-[var(--gold2)] text-[var(--gold-text)] text-[length:var(--fs-2xs)] font-extrabold tabular-nums">
                         {unreadChatCount > 9 ? '9+' : unreadChatCount}
                       </span>
                     )}
@@ -1937,7 +1789,7 @@ export default function App() {
             </nav>
 
             {/* Right Zone: Search + Account */}
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-3 shrink-0">
               {state.signedIn && (
                 <button
                   type="button"
@@ -1962,7 +1814,7 @@ export default function App() {
               >
                 <GoldIcon name="bell" className="w-4 h-4" />
                 {unreadNotifCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full gold-fill text-[9px] font-extrabold flex items-center justify-center tabular-nums">
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full gold-fill text-[length:var(--fs-2xs)] font-extrabold flex items-center justify-center tabular-nums">
                     {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
                   </span>
                 )}
@@ -1975,7 +1827,7 @@ export default function App() {
                 onClick={() => setSearchOpen(true)}
                 aria-label="Quick search across realm"
                 title="Quick Search (/)"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-xs font-semibold text-[var(--ink)] cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-xs font-semibold text-[var(--ink)] cursor-pointer transition-colors whitespace-nowrap shrink-0"
               >
                 <GoldIcon name="search" className="w-3.5 h-3.5 text-[var(--gold-ink)]" />
                 <span>Search</span>
@@ -1987,7 +1839,7 @@ export default function App() {
                   onClick={() => handleNavigate('profile')}
                   aria-label={`Open profile for ${state.settings.name}`}
                   aria-current={tab === 'profile' ? 'page' : undefined}
-                  className={`flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-lg border cursor-pointer shrink-0 transition-colors ${
+                  className={`flex items-center gap-2 pl-2 pr-3 py-1 rounded-lg border cursor-pointer shrink-0 transition-colors ${
                     tab === 'profile'
                       ? 'bg-[var(--surface)] border-[var(--gold2)]/45'
                       : 'bg-[var(--card)] hover:bg-[var(--card-hover)] border-[var(--border-soft)]'
@@ -1997,7 +1849,7 @@ export default function App() {
                     className="w-7 h-7 rounded-full p-[1.5px] shrink-0"
                     style={{ background: 'var(--gold-grad)' }}
                   >
-                    <span className="w-full h-full rounded-full flex items-center justify-center text-[11px] font-extrabold text-[var(--gold-text)] overflow-hidden bg-[var(--gold-text)]">
+                    <span className="w-full h-full rounded-full flex items-center justify-center text-[length:var(--fs-2xs)] font-extrabold text-[var(--gold-text)] overflow-hidden bg-[var(--gold-text)]">
                       <PlayerAvatarImg src={state.pfpUrl} name={state.settings.name || 'A'} />
                     </span>
                   </span>
@@ -2005,7 +1857,7 @@ export default function App() {
                     <span className="block text-xs font-bold text-[var(--ink)] max-w-[110px] truncate">
                       {state.settings.name}
                     </span>
-                    <span className="block text-[10px] font-semibold text-[var(--gold-ink)] tabular-nums">
+                    <span className="block text-[length:var(--fs-2xs)] font-semibold text-[var(--gold-ink)] tabular-nums">
                       Lv {state.level}
                     </span>
                   </span>
@@ -2014,7 +1866,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleNavigate('login')}
-                  className="btn-gold px-4 py-1.5 text-xs cursor-pointer whitespace-nowrap shrink-0"
+                  className="btn-gold px-4 py-2 text-xs cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Sign in
                 </button>
@@ -2025,7 +1877,7 @@ export default function App() {
 
       {/* Mobile Corner Controls — Scroll naturally with the hero (not pinned over content) */}
       {showMobileFloatingTop && (
-        <div className="md:hidden absolute top-0 inset-x-0 z-30 pointer-events-none px-3 pt-2.5 flex items-center justify-between gap-2">
+        <div className="md:hidden absolute top-0 inset-x-0 z-30 pointer-events-none px-3 pt-3 flex items-center justify-between gap-2">
           <div className="pointer-events-auto flex items-center">
             {tab === 'home' ? (
               <button
@@ -2041,7 +1893,7 @@ export default function App() {
                 type="button"
                 onClick={handleBack}
                 aria-label="Back"
-                className="inline-flex items-center gap-1 pl-2.5 pr-3.5 py-1.5 rounded-full bg-[var(--panel)]/75 hover:bg-[var(--panel)]/95 backdrop-blur-md border border-[var(--border-soft)] text-xs font-bold text-[var(--ink)] shadow-[0_6px_18px_rgba(0,0,0,0.45)] cursor-pointer"
+                className="inline-flex items-center gap-1 pl-3 pr-4 py-2 rounded-full bg-[var(--panel)]/75 hover:bg-[var(--panel)]/95 backdrop-blur-md border border-[var(--border-soft)] text-xs font-bold text-[var(--ink)] shadow-[0_6px_18px_rgba(0,0,0,0.45)] cursor-pointer"
               >
                 <GoldIcon name="back" className="w-3.5 h-3.5 text-[var(--gold-ink)]" />
                 <span>Back</span>
@@ -2049,7 +1901,7 @@ export default function App() {
             )}
           </div>
 
-          <div className="pointer-events-auto flex items-center gap-1.5">
+          <div className="pointer-events-auto flex items-center gap-2">
             <PWAInstallButton compact />
             <button
               type="button"
@@ -2062,7 +1914,7 @@ export default function App() {
             >
               <GoldIcon name="bell" className="w-4 h-4" />
               {unreadNotifCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full gold-fill text-[9px] font-extrabold flex items-center justify-center tabular-nums">
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full gold-fill text-[length:var(--fs-2xs)] font-extrabold flex items-center justify-center tabular-nums">
                   {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
                 </span>
               )}
@@ -2140,7 +1992,7 @@ export default function App() {
           <ShopView
             state={state}
             items={shopItems}
-            loading={loadingWorld}
+            loading={loadingWorld && shopItems.length === 0}
             initialItemId={initialShopItemId}
             onSelectItemChange={(itemId) => {
               setInitialShopItemId(itemId);
@@ -2331,12 +2183,12 @@ export default function App() {
           aria-hidden={(state.settings.floatingNavBar && floatingNavHidden && tab !== 'chat') || undefined}
           className={
             state.settings.floatingNavBar
-              ? `md:hidden fixed left-1/2 -translate-x-1/2 bottom-[calc(12px+env(safe-area-inset-bottom,0px))] w-[min(410px,calc(100%-24px))] z-40 rounded-full p-1.5 flex items-center gap-1 bg-[var(--panel)]/95 md:bg-[var(--panel)]/92 backdrop-blur-xl border border-[var(--gold2)]/25 shadow-[0_12px_34px_rgba(0,0,0,0.62)] transition-transform duration-200 ease-out ${
+              ? `md:hidden fixed left-1/2 -translate-x-1/2 bottom-[calc(12px+env(safe-area-inset-bottom,0px))] w-[min(410px,calc(100%-24px))] z-40 rounded-full p-2 flex items-center gap-1 bg-[var(--panel)]/95 md:bg-[var(--panel)]/92 backdrop-blur-xl border border-[var(--gold2)]/25 shadow-[0_12px_34px_rgba(0,0,0,0.62)] transition-transform duration-200 ease-out ${
                   floatingNavHidden && tab !== 'chat'
                     ? 'translate-y-24 opacity-0 pointer-events-none'
                     : 'translate-y-0 opacity-100'
                 }`
-              : 'md:hidden fixed bottom-0 inset-x-0 z-40 px-2.5 pt-1.5 pb-[calc(8px+env(safe-area-inset-bottom,0px))] flex items-center gap-1 bg-[var(--panel)]/96 backdrop-blur-xl border-t border-[var(--border-soft)] shadow-[0_-8px_28px_rgba(0,0,0,0.45)]'
+              : 'md:hidden fixed bottom-0 inset-x-0 z-40 px-3 pt-2 pb-[calc(8px+env(safe-area-inset-bottom,0px))] flex items-center gap-1 bg-[var(--panel)]/96 backdrop-blur-xl border-t border-[var(--border-soft)] shadow-[0_-8px_28px_rgba(0,0,0,0.45)]'
           }
         >
           {MOBILE_NAV_ITEMS.map((item) => {
@@ -2356,20 +2208,20 @@ export default function App() {
                 style={active ? { background: 'var(--gold-grad)' } : undefined}
                 className={`relative h-10 rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ${
                   active
-                    ? 'flex-[2.3] px-3 gap-1.5 text-[var(--gold-text)] font-extrabold shadow-none'
+                    ? 'flex-[2.3] px-3 gap-2 text-[var(--gold-text)] font-extrabold shadow-none'
                     : 'flex-1 text-[var(--muted)] hover:text-[var(--ink)]'
                 }`}
               >
                 <span className="relative inline-flex items-center justify-center shrink-0">
                   <GoldIcon name={item.icon} className="w-[18px] h-[18px]" />
                   {showBadge && !active && (
-                    <span className="absolute -top-1.5 -right-2 min-w-[14px] h-3.5 px-1 rounded-full bg-[var(--gold2)] text-[var(--gold-text)] text-[9px] font-extrabold flex items-center justify-center tabular-nums">
+                    <span className="absolute -top-1.5 -right-2 min-w-[14px] h-3.5 px-1 rounded-full bg-[var(--gold2)] text-[var(--gold-text)] text-[length:var(--fs-2xs)] font-extrabold flex items-center justify-center tabular-nums">
                       {unreadChatCount > 9 ? '9+' : unreadChatCount}
                     </span>
                   )}
                 </span>
                 {active && (
-                  <span className="text-[11px] font-extrabold tracking-tight leading-none truncate">
+                  <span className="text-[length:var(--fs-2xs)] font-extrabold tracking-tight leading-none truncate">
                     {label}
                   </span>
                 )}
@@ -2443,27 +2295,7 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Toast Notification */}
-      {toastMsg && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fixed left-1/2 -translate-x-1/2 z-50 max-w-[92vw] px-4 py-2.5 rounded-full bg-[var(--panel2)] text-[var(--ink)] border border-[var(--gold2)] shadow-[0_12px_36px_rgba(0,0,0,0.7)] text-xs sm:text-sm font-medium flex items-center gap-2.5 ${
-            keyboardOpen ? 'top-[calc(14px+env(safe-area-inset-top,0px))] md:top-auto md:bottom-20' : 'bottom-20'
-          }`}
-        >
-          {/\b(error|failed|unable|denied|blocked|not authorized|unauthorized)\b/i.test(toastMsg) ? (
-            <span className="w-5 h-5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-400/40 flex items-center justify-center shrink-0 text-xs font-extrabold">
-              !
-            </span>
-          ) : (
-            <span className="w-5 h-5 rounded-full gold-fill flex items-center justify-center shrink-0">
-              <GoldIcon name="check" className="w-3 h-3" />
-            </span>
-          )}
-          <span className="truncate sm:whitespace-normal">{toastMsg}</span>
-        </div>
-      )}
+      <Toast toast={toast} raised={keyboardOpen} onDismiss={dismissToast} />
 
       {/* Offline Connectivity Banner */}
       <OfflineIndicator />

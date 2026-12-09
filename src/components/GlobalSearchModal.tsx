@@ -198,7 +198,7 @@ export function GlobalSearchModal({
               setRemoteLookup(null);
             }}
             placeholder="Search hunters, guilds, weapons, characters, Pokemon..."
-            className="flex-1 px-4 py-2.5 rounded-full bg-[var(--panel2)] border border-[var(--border-soft)] text-sm text-[var(--ink)] placeholder:text-[var(--muted)]"
+            className="flex-1 px-4 py-3 rounded-full bg-[var(--panel2)] border border-[var(--border-soft)] text-sm text-[var(--ink)] placeholder:text-[var(--muted)]"
           />
           {query.trim().length >= 2 && (
             <button
@@ -223,13 +223,13 @@ export function GlobalSearchModal({
                   }}
                   className="w-full flex items-center justify-between gap-3 p-3 rounded-2xl bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--gold2)]/40 text-left cursor-pointer transition-colors"
                 >
-                  <span className="flex items-center gap-2.5 min-w-0">
+                  <span className="flex items-center gap-3 min-w-0">
                     <span className="w-8 h-8 rounded-full gold-fill flex items-center justify-center shrink-0">
                       <GoldIcon name="chat" className="w-4 h-4" />
                     </span>
                     <span className="min-w-0">
                       <span className="block text-xs font-extrabold text-[var(--ink)]">Realm Chat &amp; DMs</span>
-                      <span className="block text-[11px] text-[var(--muted)] truncate">Global, Guild &amp; 1-on-1 DMs</span>
+                      <span className="block text-[length:var(--fs-2xs)] text-[var(--muted)] truncate">Global, Guild &amp; 1-on-1 DMs</span>
                     </span>
                   </span>
                   <span className="text-xs font-bold text-[var(--gold-ink)] shrink-0">→</span>
@@ -244,13 +244,13 @@ export function GlobalSearchModal({
                   }}
                   className="w-full flex items-center justify-between gap-3 p-3 rounded-2xl bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-left cursor-pointer transition-colors"
                 >
-                  <span className="flex items-center gap-2.5 min-w-0">
+                  <span className="flex items-center gap-3 min-w-0">
                     <span className="w-8 h-8 rounded-full bg-[var(--panel2)] border border-[var(--border-soft)] text-[var(--gold-ink)] flex items-center justify-center shrink-0">
                       <GoldIcon name="trophy" className="w-4 h-4" />
                     </span>
                     <span className="min-w-0">
                       <span className="block text-xs font-extrabold text-[var(--ink)]">Leaderboard</span>
-                      <span className="block text-[11px] text-[var(--muted)] truncate">Wealth, Level, Fame &amp; PvP</span>
+                      <span className="block text-[length:var(--fs-2xs)] text-[var(--muted)] truncate">Wealth, Level, Fame &amp; PvP</span>
                     </span>
                   </span>
                   <span className="text-xs font-bold text-[var(--gold-ink)] shrink-0">→</span>
@@ -260,8 +260,8 @@ export function GlobalSearchModal({
           )}
           {/* Players */}
           {(mergedPlayers.length > 0 || remoteLookup) && (
-            <section className="space-y-1.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
+            <section className="space-y-2">
+              <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--muted)]">
                 Hunters
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -273,14 +273,14 @@ export function GlobalSearchModal({
                       onClose();
                       onOpenPlayer(p.uid);
                     }}
-                    className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-left cursor-pointer transition-colors"
+                    className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-left cursor-pointer transition-colors"
                   >
                     <span className="w-8 h-8 rounded-full overflow-hidden shrink-0 bg-black/40">
                       <PlayerAvatarImg src={p.avatarUrl} name={p.name} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-xs font-bold truncate">{p.name}</span>
-                      <span className="block text-[11px] text-[var(--muted)] tabular-nums truncate">
+                      <span className="block text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums truncate">
                         Lv {p.level} · #{p.position}
                       </span>
                     </span>
@@ -293,14 +293,14 @@ export function GlobalSearchModal({
                       onClose();
                       onOpenPlayer('', remoteLookup);
                     }}
-                    className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--gold2)]/40 text-left cursor-pointer"
+                    className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--gold2)]/40 text-left cursor-pointer"
                   >
                     <span className="w-8 h-8 rounded-full overflow-hidden shrink-0 bg-black/40">
                       <PlayerAvatarImg src={remoteLookup.avatarUrl} name={remoteLookup.name} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-xs font-bold truncate">{remoteLookup.name}</span>
-                      <span className="block text-[11px] text-[var(--gold-ink)] truncate">
+                      <span className="block text-[length:var(--fs-2xs)] text-[var(--gold-ink)] truncate">
                         Direct Lookup{remoteLookup.level != null ? ` · Lv ${remoteLookup.level}` : ''}
                       </span>
                     </span>
@@ -312,8 +312,8 @@ export function GlobalSearchModal({
 
           {/* Guilds */}
           {matchedGuilds.length > 0 && (
-            <section className="space-y-1.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
+            <section className="space-y-2">
+              <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--muted)]">
                 Guild Halls
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -325,7 +325,7 @@ export function GlobalSearchModal({
                       onClose();
                       onOpenGuild(g.id);
                     }}
-                    className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-left cursor-pointer transition-colors"
+                    className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-left cursor-pointer transition-colors"
                   >
                     <span className="w-8 h-8 rounded-full overflow-hidden shrink-0 bg-black/40">
                       <GuildAvatarImg
@@ -341,7 +341,7 @@ export function GlobalSearchModal({
                         {g.emoji ? `${g.emoji} ` : ''}
                         {g.name}
                       </span>
-                      <span className="block text-[11px] text-[var(--muted)] tabular-nums truncate">
+                      <span className="block text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums truncate">
                         Rank #{g.rank} · {g.memberCount} members
                       </span>
                     </span>
@@ -353,8 +353,8 @@ export function GlobalSearchModal({
 
           {/* Characters */}
           {matchedCharacters.length > 0 && (
-            <section className="space-y-1.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
+            <section className="space-y-2">
+              <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--muted)]">
                 Characters
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -366,14 +366,14 @@ export function GlobalSearchModal({
                       onClose();
                       onOpenCharacter(c.id);
                     }}
-                    className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-left cursor-pointer transition-colors"
+                    className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-left cursor-pointer transition-colors"
                   >
                     <span className="w-8 h-8 rounded-xl overflow-hidden shrink-0 bg-black/40">
                       <CharacterPortraitImg src={c.image} alt={c.name} className="w-full h-full" />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-xs font-bold truncate">{c.name}</span>
-                      <span className="block text-[11px] text-[var(--muted)] capitalize truncate">
+                      <span className="block text-[length:var(--fs-2xs)] text-[var(--muted)] capitalize truncate">
                         {c.rarity} · {c.ability}
                       </span>
                     </span>
@@ -385,8 +385,8 @@ export function GlobalSearchModal({
 
           {/* Shop Items */}
           {matchedItems.length > 0 && (
-            <section className="space-y-1.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
+            <section className="space-y-2">
+              <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--muted)]">
                 Armory &amp; Shop
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -398,12 +398,12 @@ export function GlobalSearchModal({
                       onClose();
                       onOpenShopItem(it.id);
                     }}
-                    className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-left cursor-pointer transition-colors"
+                    className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-left cursor-pointer transition-colors"
                   >
                     <ShopItemArtwork item={it} bare className="w-8 h-8 shrink-0" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-xs font-bold truncate">{it.name}</span>
-                      <span className="block text-[11px] text-[var(--gold-ink)] tabular-nums truncate">
+                      <span className="block text-[length:var(--fs-2xs)] text-[var(--gold-ink)] tabular-nums truncate">
                         {it.price.toLocaleString('en-US')} {it.currency === 'gems' ? 'Gems' : 'Solars'}
                       </span>
                     </span>
@@ -415,8 +415,8 @@ export function GlobalSearchModal({
 
           {/* Pokemon */}
           {matchedPokemon.length > 0 && (
-            <section className="space-y-1.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
+            <section className="space-y-2">
+              <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-wider text-[var(--muted)]">
                 Sinnoh Pokedex
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -428,12 +428,12 @@ export function GlobalSearchModal({
                       onClose();
                       onOpenPokemon(pk.dexId, pk.name);
                     }}
-                    className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-left cursor-pointer transition-colors"
+                    className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] text-left cursor-pointer transition-colors"
                   >
                     <PokemonArtwork dexId={pk.dexId} name={pk.name} className="w-8 h-8 shrink-0" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-xs font-bold truncate">{pk.name}</span>
-                      <span className="block text-[11px] text-[var(--muted)] capitalize truncate">
+                      <span className="block text-[length:var(--fs-2xs)] text-[var(--muted)] capitalize truncate">
                         #{pk.dexId} · {pk.element} · {pk.role}
                       </span>
                     </span>

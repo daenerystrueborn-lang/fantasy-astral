@@ -178,7 +178,7 @@ export const DiscordComposer = React.memo(function DiscordComposer({
   };
 
   const wrapperClass = floatingAboveNav
-    ? 'chat-composer-bar px-3 sm:px-5 pt-1.5 pb-2 md:pt-2 md:pb-[max(10px,env(safe-area-inset-bottom))] bg-transparent md:bg-[var(--bg)]/94 md:backdrop-blur-xl md:border-t md:border-[var(--border-soft)]/50 shrink-0'
+    ? 'chat-composer-bar px-3 sm:px-5 pt-2 pb-2 md:pt-2 md:pb-[max(10px,env(safe-area-inset-bottom))] bg-transparent md:bg-[var(--bg)]/94 md:backdrop-blur-xl md:border-t md:border-[var(--border-soft)]/50 shrink-0'
     : 'chat-composer-bar px-3 sm:px-5 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] bg-[var(--bg)]/94 backdrop-blur-xl border-t border-[var(--border-soft)]/50 shrink-0';
 
   if (disabled && onLockedAction && lockedActionLabel) {
@@ -193,13 +193,13 @@ export const DiscordComposer = React.memo(function DiscordComposer({
               : 'rounded-2xl'
           }`}
         >
-          <span className="flex items-center gap-2.5 min-w-0 text-left">
+          <span className="flex items-center gap-3 min-w-0 text-left">
             <GoldIcon name="lock" className="w-4 h-4 text-[var(--gold-ink)] shrink-0" />
             <span className="text-xs sm:text-sm font-medium text-[var(--muted)] group-hover:text-[var(--ink)] truncate">
               {placeholder}
             </span>
           </span>
-          <span className="btn-gold px-4 py-1.5 text-xs shrink-0 whitespace-nowrap">
+          <span className="btn-gold px-4 py-2 text-xs shrink-0 whitespace-nowrap">
             {lockedActionLabel}
           </span>
         </button>
@@ -219,7 +219,7 @@ export const DiscordComposer = React.memo(function DiscordComposer({
 
         {/* Markdown & Text Formatting Toolbar */}
         {formatBarOpen && !disabled && (
-          <div className="rounded-xl bg-[var(--panel)]/95 backdrop-blur-md border border-[var(--border-soft)] px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 shadow-lg">
+          <div className="rounded-xl bg-[var(--panel)]/95 backdrop-blur-md border border-[var(--border-soft)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-lg">
             <div className="flex flex-wrap items-center gap-1">
               {MARKDOWN_ACTIONS.map((act) => (
                 <button
@@ -233,7 +233,7 @@ export const DiscordComposer = React.memo(function DiscordComposer({
                 </button>
               ))}
             </div>
-            <span className="text-[11px] text-[var(--muted)]">
+            <span className="text-[length:var(--fs-2xs)] text-[var(--muted)]">
               Supports @mentions · #channels · code blocks
             </span>
           </div>
@@ -241,7 +241,7 @@ export const DiscordComposer = React.memo(function DiscordComposer({
 
         {/* Global Chat Image Attachment Popover */}
         {allowImages && imagePopoverOpen && !disabled && (
-          <div className="rounded-xl bg-[var(--panel)]/95 backdrop-blur-md border border-[var(--border-soft)] p-3 space-y-2.5 shadow-lg">
+          <div className="rounded-xl bg-[var(--panel)]/95 backdrop-blur-md border border-[var(--border-soft)] p-3 space-y-3 shadow-lg">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-[var(--ink)]">Attach Image</span>
               <button
@@ -273,14 +273,14 @@ export const DiscordComposer = React.memo(function DiscordComposer({
                 </label>
               )}
               {onAttachImageUrl && (
-                <div className="flex-1 min-w-[200px] flex gap-1.5">
+                <div className="flex-1 min-w-[200px] flex gap-2">
                   <input
                     type="url"
                     value={imageUrlInput}
                     onChange={(e) => setImageUrlInput(e.target.value)}
                     placeholder="Or paste https:// image URL..."
                     aria-label="Paste image URL"
-                    className="flex-1 px-3 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--border-soft)] text-xs text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--gold2)]/60"
+                    className="flex-1 px-3 py-2 rounded-xl bg-[var(--card)] border border-[var(--border-soft)] text-xs text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--gold2)]/60"
                   />
                   <button
                     type="button"
@@ -290,7 +290,7 @@ export const DiscordComposer = React.memo(function DiscordComposer({
                       setImageUrlInput('');
                       setImagePopoverOpen(false);
                     }}
-                    className="btn-gold px-3.5 py-1.5 text-xs cursor-pointer disabled:opacity-40"
+                    className="btn-gold px-4 py-2 text-xs cursor-pointer disabled:opacity-40"
                   >
                     Attach
                   </button>
@@ -303,7 +303,7 @@ export const DiscordComposer = React.memo(function DiscordComposer({
         {/* Active Reply Target */}
         {replyTarget && (
           <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--panel2)] border border-[var(--border-soft)] px-3 py-2 text-xs">
-            <div className="min-w-0 flex items-center gap-1.5">
+            <div className="min-w-0 flex items-center gap-2">
               <span className="text-[var(--muted)]">Replying to</span>
               <span className="font-bold text-[var(--gold-ink)] shrink-0">
                 @{replyTarget.senderName}
@@ -325,7 +325,7 @@ export const DiscordComposer = React.memo(function DiscordComposer({
 
         {/* Attached Image Preview */}
         {(attachedImageUrl || uploadingImage) && (
-          <div className="flex items-center gap-2.5 rounded-xl bg-[var(--panel2)] border border-[var(--border-soft)] px-3 py-2">
+          <div className="flex items-center gap-3 rounded-xl bg-[var(--panel2)] border border-[var(--border-soft)] px-3 py-2">
             {uploadingImage ? (
               <span className="text-xs text-[var(--muted)]">Uploading image...</span>
             ) : attachedImageUrl ? (
@@ -344,7 +344,7 @@ export const DiscordComposer = React.memo(function DiscordComposer({
                     type="button"
                     onClick={onClearImage}
                     aria-label="Remove attached image"
-                    className="px-2.5 py-1 rounded-lg bg-[var(--surface)] hover:bg-[var(--card-hover)] text-xs font-semibold text-[var(--muted)] hover:text-[var(--bad)] cursor-pointer"
+                    className="px-3 py-1 rounded-lg bg-[var(--surface)] hover:bg-[var(--card-hover)] text-xs font-semibold text-[var(--muted)] hover:text-[var(--bad)] cursor-pointer"
                   >
                     Remove
                   </button>
@@ -355,11 +355,11 @@ export const DiscordComposer = React.memo(function DiscordComposer({
         )}
 
         {selectedEmotes.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 px-1">
+          <div className="flex flex-wrap items-center gap-2 px-1">
             {selectedEmotes.map((item) => (
               <span
                 key={item.token}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[var(--surface)] border border-[var(--border-soft)] text-[11px] text-[var(--ink)]"
+                className="inline-flex items-center gap-1 px-2 py-[var(--sp-0)] rounded-lg bg-[var(--surface)] border border-[var(--border-soft)] text-[length:var(--fs-2xs)] text-[var(--ink)]"
               >
                 <img
                   src={item.url}
@@ -367,7 +367,7 @@ export const DiscordComposer = React.memo(function DiscordComposer({
                   referrerPolicy="no-referrer"
                   className="w-4 h-4 object-contain"
                 />
-                <span className="font-mono text-[10px] text-[var(--muted)]">:{item.name}:</span>
+                <span className="font-mono text-[length:var(--fs-2xs)] text-[var(--muted)]">:{item.name}:</span>
                 <button
                   type="button"
                   onClick={() => removeEmoteToken(item.token)}
@@ -389,7 +389,7 @@ export const DiscordComposer = React.memo(function DiscordComposer({
               onSend();
             }
           }}
-          className={`flex items-end gap-1.5 bg-[var(--panel)]/95 md:bg-[var(--panel2)]/95 backdrop-blur-md border focus-within:border-[var(--gold2)]/65 focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--gold2)_14%,transparent)] pl-2 pr-2 py-1.5 transition-colors ${
+          className={`flex items-end gap-2 bg-[var(--panel)]/95 md:bg-[var(--panel2)]/95 backdrop-blur-md border focus-within:border-[var(--gold2)]/65 focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--gold2)_14%,transparent)] pl-2 pr-2 py-2 transition-colors ${
             floatingAboveNav
               ? 'rounded-[26px] border-[var(--gold2)]/24 shadow-[0_8px_24px_rgba(0,0,0,0.48)] md:rounded-2xl md:border-[var(--border-soft)] md:shadow-none'
               : 'rounded-2xl border-[var(--border-soft)]'
@@ -441,12 +441,12 @@ export const DiscordComposer = React.memo(function DiscordComposer({
             enterKeyHint={enterToSend ? 'send' : 'enter'}
             placeholder={placeholder}
             aria-label={ariaLabel}
-            className="flex-1 min-w-0 max-h-[110px] py-2 px-1 bg-transparent border-0 focus:outline-none resize-none text-[16px] sm:text-[14px] leading-snug text-[var(--ink)] placeholder:text-[var(--muted)] disabled:opacity-45"
+            className="flex-1 min-w-0 max-h-[110px] py-2 px-1 bg-transparent border-0 focus:outline-none resize-none text-[length:var(--fs-lg)] sm:text-[length:var(--fs-md)] leading-snug text-[var(--ink)] placeholder:text-[var(--muted)] disabled:opacity-45"
           />
 
           {draft.length > 380 && (
             <span
-              className={`text-[10px] font-mono tabular-nums self-center px-1 shrink-0 ${
+              className={`text-[length:var(--fs-2xs)] font-mono tabular-nums self-center px-1 shrink-0 ${
                 draft.length >= 485 ? 'text-[var(--bad)]' : 'text-[var(--muted)]'
               }`}
             >

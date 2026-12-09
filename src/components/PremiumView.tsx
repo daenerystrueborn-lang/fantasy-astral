@@ -146,7 +146,7 @@ export function PremiumView({
 
         <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <FadeUp immediate index={0} className="max-w-lg">
-            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)] inline-flex items-center gap-1.5 dark:drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--gold-ink)] inline-flex items-center gap-2 dark:drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
               <GoldIcon name="crown" className="w-3.5 h-3.5" />
               Astral Sovereign Pass
             </span>
@@ -162,7 +162,7 @@ export function PremiumView({
             <button
               type="button"
               onClick={onOpenStyleStudio}
-              className="btn-gold px-4 py-2 text-xs cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="btn-gold px-4 py-2 text-xs cursor-pointer inline-flex items-center gap-2 whitespace-nowrap"
             >
               <GoldIcon name="sparkle" className="w-3.5 h-3.5" />
               {state.signedIn && state.premiumActive ? 'Open Style Studio' : 'Try Style Studio'}
@@ -284,7 +284,7 @@ export function PremiumView({
                   <button
                     type="button"
                     onClick={() => handleCopyCommand(cmd, plan.label)}
-                    className={`w-full py-2.5 px-4 rounded-full text-xs font-extrabold cursor-pointer mb-4 transition-all ${
+                    className={`w-full py-3 px-4 rounded-full text-xs font-extrabold cursor-pointer mb-4 transition-all ${
                       isFeatured
                         ? 'btn-gold'
                         : isPlatinum
@@ -334,13 +334,13 @@ export function PremiumView({
                 WhatsApp Bot Command Ready
               </div>
               <p className="text-xs sm:text-sm text-[var(--ink)] mt-0.5">
-                Send <code className="px-2 py-0.5 rounded bg-[var(--panel2)] text-[var(--gold-ink)] font-mono">{selectedCmd}</code> in Astral Bot chat to complete your activation.
+                Send <code className="px-2 py-[var(--sp-0)] rounded bg-[var(--panel2)] text-[var(--gold-ink)] font-mono">{selectedCmd}</code> in Astral Bot chat to complete your activation.
               </p>
             </div>
             <button
               type="button"
               onClick={() => handleCopyCommand(selectedCmd, 'Selected Plan')}
-              className="btn-gold px-4 py-1.5 text-xs cursor-pointer whitespace-nowrap"
+              className="btn-gold px-4 py-2 text-xs cursor-pointer whitespace-nowrap"
             >
               Copy Again
             </button>
@@ -362,14 +362,14 @@ export function PremiumView({
           <button
             type="button"
             onClick={onOpenStyleStudio}
-            className="btn-outline-gold px-3.5 py-1.5 text-xs cursor-pointer whitespace-nowrap"
+            className="btn-outline-gold px-4 py-2 text-xs cursor-pointer whitespace-nowrap"
           >
             {state.signedIn && state.premiumActive ? 'Apply in Style Studio →' : 'Try Style Studio →'}
           </button>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-          <div className="lg:col-span-5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2.5">
+          <div className="lg:col-span-5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-3">
             {PROFILE_THEMES.map((th) => {
               const selected = th.id === activePreviewTheme.id;
               return (
@@ -381,7 +381,7 @@ export function PremiumView({
                     setPreviewThemeId(th.id);
                     onPreviewThemeChange?.(th.id);
                   }}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl border text-left cursor-pointer transition-all ${
+                  className={`flex items-center gap-3 px-3 py-3 rounded-2xl border text-left cursor-pointer transition-all ${
                     selected
                       ? 'bg-[var(--card-hover)] border-[var(--gold1)] shadow-sm'
                       : 'bg-[var(--card)] border-[var(--border-soft)] hover:border-[var(--gold2)]/50'
@@ -409,11 +409,11 @@ export function PremiumView({
                 background: `linear-gradient(135deg, ${activePreviewTheme.bannerFrom}, ${activePreviewTheme.bannerTo})`,
               }}
             >
-              <span className="px-3 py-1 rounded-full bg-black/50 border border-white/15 text-[11px] font-bold text-white">
+              <span className="px-3 py-1 rounded-full bg-black/50 border border-white/15 text-[length:var(--fs-2xs)] font-bold text-white">
                 {activePreviewTheme.label} Theme
               </span>
               <span
-                className="px-3 py-1 rounded-full text-[11px] font-extrabold text-[#000000]"
+                className="px-3 py-1 rounded-full text-[length:var(--fs-2xs)] font-extrabold text-[#000000]"
                 style={{ background: activePreviewTheme.accent }}
               >
                 App-Wide Accent
@@ -430,7 +430,7 @@ export function PremiumView({
                       glint={false}
                     />
                   </div>
-                  <p className="text-xs text-[var(--mut)]">
+                  <p className="text-xs text-[var(--muted)]">
                     Recolors navigation pills, progress bars, action buttons, and public badges live across the app.
                   </p>
                 </div>
@@ -450,8 +450,8 @@ export function PremiumView({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] text-[var(--mut)] tabular-nums">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums">
                   <span>Sovereign Pass &amp; XP Bar Preview</span>
                   <span style={{ color: activePreviewTheme.accent }}>78%</span>
                 </div>
@@ -491,7 +491,7 @@ export function PremiumView({
                 >
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <GoldIcon name="gem" className="w-4 h-4 text-[var(--gold-ink)]" />
-                    <span className="text-[10px] font-bold text-[var(--muted)]">₦{perGem}/gem</span>
+                    <span className="text-[length:var(--fs-2xs)] font-bold text-[var(--muted)]">₦{perGem}/gem</span>
                   </div>
                   <div className="text-lg font-extrabold text-[var(--gold-ink)]">
                     {pkg.gems.toLocaleString('en-US')} Gems

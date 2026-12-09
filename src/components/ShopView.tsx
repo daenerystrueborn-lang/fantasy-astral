@@ -118,8 +118,8 @@ export function ShopView({
         <ShopHeroBackdrop />
 
         <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <FadeUp immediate index={0} className="max-w-lg space-y-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--gold1)] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+          <FadeUp immediate index={0} className="max-w-lg space-y-2">
+            <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[var(--gold1)] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
               Armory, Potions &amp; Relics
             </span>
             <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.92)]">
@@ -132,9 +132,9 @@ export function ShopView({
             </p>
           </FadeUp>
 
-          <FadeUp immediate index={1} className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <FadeUp immediate index={1} className="flex flex-wrap items-center gap-3 shrink-0">
             {state.signedIn && (
-              <div className="inline-flex items-center gap-3 px-3.5 py-2 rounded-xl bg-black/65 backdrop-blur-md border border-white/12 text-xs font-bold tabular-nums">
+              <div className="inline-flex items-center gap-3 px-4 py-2 rounded-xl bg-black/65 backdrop-blur-md border border-white/12 text-xs font-bold tabular-nums">
                 <span className="text-[var(--gold1)] inline-flex items-center gap-1">
                   <GoldIcon name="gem" className="w-3.5 h-3.5" />
                   {state.gems.toLocaleString('en-US')}
@@ -152,7 +152,7 @@ export function ShopView({
               <button
                 type="button"
                 onClick={onOpenPremium}
-                className="px-3.5 py-2 rounded-xl bg-black/65 hover:bg-black/85 backdrop-blur-md border border-[var(--gold2)]/40 text-xs font-bold text-[var(--gold1)] cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                className="px-4 py-2 rounded-xl bg-black/65 hover:bg-black/85 backdrop-blur-md border border-[var(--gold2)]/40 text-xs font-bold text-[var(--gold1)] cursor-pointer inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors"
               >
                 <GoldIcon name="crown" className="w-3.5 h-3.5" />
                 <span>Premium Plans</span>
@@ -176,7 +176,7 @@ export function ShopView({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search weapons, armor, potions, relics, tools..."
-                className="w-full px-4 py-2.5 rounded-xl bg-[var(--card)] text-sm text-[var(--ink)] placeholder:text-[var(--muted)] border border-[var(--border-soft)]"
+                className="w-full px-4 py-3 rounded-xl bg-[var(--card)] text-sm text-[var(--ink)] placeholder:text-[var(--muted)] border border-[var(--border-soft)]"
               />
             </div>
 
@@ -188,7 +188,7 @@ export function ShopView({
                 id="shop-rarity-select"
                 value={rarityFilter}
                 onChange={(e) => setRarityFilter(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border-soft)] text-xs font-bold text-[var(--ink)] capitalize cursor-pointer"
+                className="px-4 py-3 rounded-xl bg-[var(--card)] border border-[var(--border-soft)] text-xs font-bold text-[var(--ink)] capitalize cursor-pointer"
               >
                 {RARITY_FILTERS.map((r) => (
                   <option key={r} value={r} className="capitalize">
@@ -204,7 +204,7 @@ export function ShopView({
               type="button"
               aria-pressed={shelfKey === 'all'}
               onClick={() => setShelfKey('all')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+              className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
                 shelfKey === 'all'
                   ? 'gold-fill'
                   : 'bg-[var(--card)] text-[var(--muted)] hover:text-[var(--ink)] border border-[var(--border-soft)]'
@@ -218,7 +218,7 @@ export function ShopView({
                 type="button"
                 aria-pressed={shelfKey === s.key}
                 onClick={() => setShelfKey(s.key)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
                   shelfKey === s.key
                     ? 'gold-fill'
                     : 'bg-[var(--card)] text-[var(--muted)] hover:text-[var(--ink)] border border-[var(--border-soft)]'
@@ -277,7 +277,7 @@ export function ShopView({
             return (
               <div
                 key={item.id}
-                className="rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3.5 relative overflow-hidden transition-transform hover:-translate-y-0.5 border border-white/[0.06]"
+                className="rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 relative overflow-hidden transition-transform hover:-translate-y-0.5 border border-white/[0.06]"
                 style={{
                   background: 'transparent',
                 }}
@@ -288,17 +288,17 @@ export function ShopView({
                   className="text-left space-y-3 cursor-pointer flex-1 flex flex-col"
                 >
                   <div className="flex items-start justify-between gap-2 min-h-[20px] w-full">
-                    <span className="text-[11px] font-semibold capitalize text-[var(--muted)]">
+                    <span className="text-[length:var(--fs-2xs)] font-semibold capitalize text-[var(--muted)]">
                       {item.rarity} · {item.shelfLabel}
                     </span>
                     {ownedQty > 0 && (
-                      <span className="text-[11px] font-bold text-[var(--gold-ink)] tabular-nums">
+                      <span className="text-[length:var(--fs-2xs)] font-bold text-[var(--gold-ink)] tabular-nums">
                         ×{ownedQty}
                       </span>
                     )}
                   </div>
 
-                  <div className="py-1.5 flex items-center justify-center w-full">
+                  <div className="py-2 flex items-center justify-center w-full">
                     <ShopItemArtwork
                       item={item}
                       bare
@@ -322,11 +322,11 @@ export function ShopView({
                       {eligibility.currencyLabel}
                     </div>
                     {eligibility.reason ? (
-                      <div className="text-[10px] text-[var(--bad)] font-semibold truncate">
+                      <div className="text-[length:var(--fs-2xs)] text-[var(--bad)] font-semibold truncate">
                         {eligibility.reason}
                       </div>
                     ) : item.levelReq > 1 ? (
-                      <div className="text-[10px] text-[var(--muted)]">Lv {item.levelReq}+</div>
+                      <div className="text-[length:var(--fs-2xs)] text-[var(--muted)]">Lv {item.levelReq}+</div>
                     ) : null}
                   </div>
 
@@ -335,7 +335,7 @@ export function ShopView({
                     onClick={() => handleBuy(item)}
                     disabled={isBuying || !eligibility.canBuy}
                     title={eligibility.reason}
-                    className="btn-gold px-3.5 py-1.5 text-xs cursor-pointer whitespace-nowrap shrink-0"
+                    className="btn-gold px-4 py-2 text-xs cursor-pointer whitespace-nowrap shrink-0"
                   >
                     {eligibility.levelLocked
                       ? `Lv ${item.levelReq}`
@@ -396,8 +396,8 @@ export function ShopView({
                   {Object.entries(selectedItem.statBonuses)
                     .filter(([, v]) => Number(v) !== 0)
                     .map(([k, v]) => (
-                      <div key={k} className="rounded-xl bg-white/[0.04] py-2 px-2.5 text-center">
-                        <div className="text-[10px] uppercase text-[var(--muted)]">{k}</div>
+                      <div key={k} className="rounded-xl bg-white/[0.04] py-2 px-3 text-center">
+                        <div className="text-[length:var(--fs-2xs)] uppercase text-[var(--muted)]">{k}</div>
                         <div className="text-sm font-extrabold text-[var(--gold-ink)]">
                           {Number(v) > 0 ? `+${v}` : v}
                         </div>
@@ -427,7 +427,7 @@ export function ShopView({
                   type="button"
                   disabled={isBuying || !eligibility.canBuy}
                   onClick={() => handleBuy(selectedItem)}
-                  className="btn-gold w-full py-2.5 text-sm cursor-pointer"
+                  className="btn-gold w-full py-3 text-sm cursor-pointer"
                 >
                   {!state.signedIn
                     ? 'Sign in to buy'

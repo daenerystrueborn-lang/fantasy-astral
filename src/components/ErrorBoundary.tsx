@@ -27,14 +27,15 @@ export class ErrorBoundary extends React.Component<
       return (
         <div className="min-h-screen bg-[#000000] text-white flex items-center justify-center p-6">
           <div className="max-w-md w-full rounded-2xl border border-[var(--gold2)]/30 bg-[#0a0a0a] p-6 space-y-3 text-center">
-            <h1 className="text-lg font-extrabold text-[var(--gold2)]">Something went wrong</h1>
+            <h1 className="text-lg font-extrabold text-[var(--gold2)]">This screen hit a problem</h1>
             <p className="text-xs text-white/70 break-words">{this.state.message}</p>
+            <p className="text-xs text-white/50">Reload the app to continue. Your progress is saved.</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
               className="btn-gold px-5 py-2 text-xs font-bold cursor-pointer"
             >
-              Reload App
+              Reload app
             </button>
           </div>
         </div>

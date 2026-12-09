@@ -5,6 +5,53 @@ export const PERSISTENT_SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 365; // 1 year
 export const CSRF_HEADER_NAME = 'X-Requested-With';
 export const CSRF_HEADER_VALUE = 'AstralCompanion';
 export const CACHED_PROFILE_STORAGE_KEY = 'astral_cached_profile_v1';
+export const STORED_SESSION_TOKEN_KEY = 'astral_session_token_v1';
+
+type TokenStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+function defaultTokenStorage(): TokenStorage | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * JS-side fallback copy of the session token. Browsers, installed PWAs and TWAs can lose
+ * partitioned HttpOnly cookies when the app is swiped away; this lets the next cold start
+ * authenticate with an Authorization header instead of signing the person out.
+ */
+export function readStoredSessionToken(storage: TokenStorage | null = defaultTokenStorage()): string | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(STORED_SESSION_TOKEN_KEY);
+    return isValidBearerTokenValue(raw) ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeStoredSessionToken(
+  token: string,
+  storage: TokenStorage | null = defaultTokenStorage()
+): void {
+  if (!storage || !isValidBearerTokenValue(token)) return;
+  try {
+    storage.setItem(STORED_SESSION_TOKEN_KEY, token.trim());
+  } catch {
+    // storage may be full or blocked
+  }
+}
+
+export function clearStoredSessionToken(storage: TokenStorage | null = defaultTokenStorage()): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(STORED_SESSION_TOKEN_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 export type SessionProbeStatus = 'signed_in' | 'signed_out' | 'unreachable';
 

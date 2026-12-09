@@ -65,7 +65,7 @@ export async function loadNativeSessionToken(): Promise<string | null> {
   if (!isNativeAndroidOrIos()) return null;
   const res = await withTimeout(
     AstralSecureSession.restoreSession({ apiOrigin: resolveNativeApiOrigin() }),
-    2500,
+    6000,
     { token: null, restoredCookies: false }
   );
   return isValidBearerTokenValue(res?.token) ? res.token.trim() : null;
@@ -83,7 +83,7 @@ export async function saveNativeSessionToken(token?: string | null): Promise<voi
       ...(validToken ? { token: validToken } : {}),
       apiOrigin: resolveNativeApiOrigin(),
     }),
-    2500,
+    4000,
     { savedToken: false, savedCookies: false }
   );
 }

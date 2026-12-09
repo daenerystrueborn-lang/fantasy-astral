@@ -1,3 +1,4 @@
+import { isPeerTyping, shouldSendTyping } from '../engine/presence';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ChevronRight, MoreVertical, Search, ShieldBan, ShieldCheck, User as UserIcon } from 'lucide-react';
@@ -17,6 +18,9 @@ import {
   ensureGlobalChatRoom,
   openOrCreateDmRoom,
   sendFirestoreChatMessage,
+  subscribePeerPresence,
+  writeDmPresence,
+  type PeerPresence,
   subscribeMyDmRooms,
   subscribeRoomMessages,
   unblockPlayerInFirestore,
@@ -37,6 +41,10 @@ import {
 import { GuildChatPanel } from './GuildChatPanel';
 import { StyledPlayerName } from './GoldElements';
 import { GoldIcon, PlayerAvatarImg } from './Icons';
+import { GLOBAL_STARTERS, DM_STARTERS, isTransportFailure } from './chat/chatHelpers';
+import { useChatConnectionState } from '../hooks/useChatConnectionState';
+import { useChatSearchRosterState } from '../hooks/useChatSearchRosterState';
+import { useChatComposerState } from '../hooks/useChatComposerState';
 
 export type ChatChannelTab = 'global' | 'guild' | 'dm';
 
@@ -63,16 +71,19 @@ interface ChatViewProps {
   onToast: (msg: string) => void;
 }
 
-const GLOBAL_STARTERS = [
-  'Anyone up for a dungeon run?',
-  'Check out my latest build!',
-  'GGs everyone today',
-];
 
-const DM_STARTERS = [
-  'Hey! Wanna team up for a dungeon?',
-  'GGs! Ready when you are.',
-];
+interface OutboxEntry {
+  id: string;
+  roomId: string;
+  body: string;
+  imageUrl?: string;
+  replyToId?: string;
+  replyToSender?: string;
+  replyToSnippet?: string;
+  createdAtMs: number;
+  status: 'sending' | 'failed';
+}
+
 
 export function ChatView({
   state,
@@ -96,10 +107,7 @@ export function ChatView({
   onToast,
 }: ChatViewProps) {
   const [channel, setChannel] = useState<ChatChannelTab>(initialChannel);
-  const [connectingAnon, setConnectingAnon] = useState(false);
-  const [connectingGoogle, setConnectingGoogle] = useState(false);
-  const [anonError, setAnonError] = useState<string | null>(null);
-  const [unauthorizedHost, setUnauthorizedHost] = useState<string | null>(null);
+  const { connectingAnon, setConnectingAnon, connectingGoogle, setConnectingGoogle, anonError, setAnonError, unauthorizedHost, setUnauthorizedHost } = useChatConnectionState();
 
   const [globalRoom, setGlobalRoom] = useState<FirestoreChatRoom | null>(null);
   const [dmRooms, setDmRooms] = useState<FirestoreChatRoom[]>([]);
@@ -115,21 +123,15 @@ export function ChatView({
   const [messages, setMessages] = useState<FirestoreChatMessage[]>([]);
   const [loadingRoom, setLoadingRoom] = useState(false);
   const [roomError, setRoomError] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
+  const { draft, setDraft, sending, setSending, replyTarget, setReplyTarget, attachedImageUrl, setAttachedImageUrl, uploadingImage, setUploadingImage } = useChatComposerState();
+  const [outbox, setOutbox] = useState<OutboxEntry[]>([]);
+  const [peerPresence, setPeerPresence] = useState<PeerPresence>({ typingAtMs: null, readAtMs: null });
+  const [presenceNow, setPresenceNow] = useState(() => Date.now());
+  const lastTypingSentRef = useRef(0);
 
-  const [replyTarget, setReplyTarget] = useState<ComposerReplyTarget | null>(null);
-  const [attachedImageUrl, setAttachedImageUrl] = useState<string | null>(null);
-  const [uploadingImage, setUploadingImage] = useState(false);
 
-  const [dmSearchQuery, setDmSearchQuery] = useState('');
-  const [dmSearchResults, setDmSearchResults] = useState<LeaderboardEntry[]>([]);
-  const [searchingPlayers, setSearchingPlayers] = useState(false);
+  const { dmSearchQuery, setDmSearchQuery, dmSearchResults, setDmSearchResults, searchingPlayers, setSearchingPlayers, messageSearchOpen, setMessageSearchOpen, messageSearchQuery, setMessageSearchQuery, rosterOpenDesktop, setRosterOpenDesktop, rosterOpenMobile, setRosterOpenMobile } = useChatSearchRosterState();
 
-  const [messageSearchOpen, setMessageSearchOpen] = useState(false);
-  const [messageSearchQuery, setMessageSearchQuery] = useState('');
-  const [rosterOpenDesktop, setRosterOpenDesktop] = useState(true);
-  const [rosterOpenMobile, setRosterOpenMobile] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
@@ -275,7 +277,7 @@ export function ChatView({
     return subscribeMyDmRooms(
       firebaseUser.uid,
       (rooms) => setDmRooms(rooms),
-      (err) => setRoomError(formatFriendlyFirestoreError(err, 'Unable to load direct messages.'))
+      (err) => setRoomError(formatFriendlyFirestoreError(err, 'Couldn’t load direct messages. Check your connection and try again.'))
     );
   }, [firebaseUser]);
 
@@ -409,7 +411,7 @@ export function ChatView({
         setLoadingRoom(false);
       },
       (err) => {
-        setRoomError(formatFriendlyFirestoreError(err, 'Unable to load room messages.'));
+        setRoomError(formatFriendlyFirestoreError(err, 'Couldn’t load room messages. Check your connection and try again.'));
         setLoadingRoom(false);
       }
     );
@@ -490,7 +492,7 @@ export function ChatView({
     reader.onload = async () => {
       try {
         const raw = typeof reader.result === 'string' ? reader.result : '';
-        if (!raw) throw new Error('Unable to read image.');
+        if (!raw) throw new Error('Couldn’t read image. Check your connection and try again.');
 
         const uploadTarget = await new Promise<string>((resolve) => {
           if (file.type === 'image/gif' || raw.length <= 450_000) {
@@ -523,41 +525,121 @@ export function ChatView({
         );
         setAttachedImageUrl(uploadedUrl);
       } catch (err) {
-        onToast(err instanceof Error ? err.message : 'Unable to upload image.');
+        onToast(err instanceof Error ? err.message : 'Couldn’t upload image. Check your connection and try again.');
       } finally {
         setUploadingImage(false);
       }
     };
     reader.onerror = () => {
       setUploadingImage(false);
-      onToast('Unable to read image.');
+      onToast('Couldn’t read image. Check your connection and try again.');
     };
     reader.readAsDataURL(file);
+  };
+
+  // DM presence: who I'm talking to, whether they are typing, and whether they've read my messages.
+  const dmPeerUid = useMemo(() => {
+    if (channel !== 'dm' || !activeFirestoreRoom || activeFirestoreRoom.type !== 'dm' || !firebaseUser) return null;
+    return activeFirestoreRoom.memberAUid === firebaseUser.uid
+      ? activeFirestoreRoom.memberBUid ?? null
+      : activeFirestoreRoom.memberAUid ?? null;
+  }, [activeFirestoreRoom, channel, firebaseUser]);
+
+  useEffect(() => {
+    setPeerPresence({ typingAtMs: null, readAtMs: null });
+    if (!dmPeerUid || !activeFirestoreRoom) return;
+    return subscribePeerPresence(activeFirestoreRoom.id, dmPeerUid, (presence) => {
+      setPresenceNow(Date.now());
+      setPeerPresence(presence);
+    });
+  }, [activeFirestoreRoom, dmPeerUid]);
+
+  // Tick so the "typing…" label disappears on its own once the peer stops.
+  useEffect(() => {
+    if (!peerPresence.typingAtMs) return;
+    const t = window.setInterval(() => setPresenceNow(Date.now()), 1500);
+    return () => window.clearInterval(t);
+  }, [peerPresence.typingAtMs]);
+
+  // Mark the thread read while it is open and visible.
+  const newestMessageMs = messages.length ? messages[messages.length - 1].createdAtMs : 0;
+  useEffect(() => {
+    if (!dmPeerUid || !activeFirestoreRoom || !firebaseUser || !newestMessageMs) return;
+    if (document.visibilityState !== 'visible') return;
+    void writeDmPresence(activeFirestoreRoom.id, firebaseUser.uid, 'readAt');
+  }, [activeFirestoreRoom, dmPeerUid, firebaseUser, newestMessageMs]);
+
+  const handleDraftChange = (next: string) => {
+    setDraft(next);
+    if (!dmPeerUid || !activeFirestoreRoom || !firebaseUser) return;
+    const now = Date.now();
+    if (shouldSendTyping(lastTypingSentRef.current, now, next)) {
+      lastTypingSentRef.current = now;
+      void writeDmPresence(activeFirestoreRoom.id, firebaseUser.uid, 'typingAt');
+    }
+  };
+
+  const dispatchOutboxEntry = async (entry: OutboxEntry): Promise<void> => {
+    if (!firebaseUser || !activeFirestoreRoom || activeFirestoreRoom.id !== entry.roomId) return;
+    setOutbox((prev) => prev.map((e) => (e.id === entry.id ? { ...e, status: 'sending' } : e)));
+    try {
+      await sendFirestoreChatMessage(activeFirestoreRoom, firebaseUser, state, entry.body, {
+        ...(entry.replyToId
+          ? {
+              replyToId: entry.replyToId,
+              replyToSender: entry.replyToSender,
+              replyToSnippet: entry.replyToSnippet,
+            }
+          : {}),
+        ...(entry.imageUrl ? { imageUrl: entry.imageUrl } : {}),
+      });
+      setOutbox((prev) => prev.filter((e) => e.id !== entry.id));
+    } catch (err) {
+      if (isTransportFailure(err)) {
+        setOutbox((prev) => prev.map((e) => (e.id === entry.id ? { ...e, status: 'failed' } : e)));
+        onToast('Message not sent. Check your connection, then tap the message to retry.');
+      } else {
+        // Rejected before sending (empty, too long, or blocked by chat filters): give the text back.
+        setOutbox((prev) => prev.filter((e) => e.id !== entry.id));
+        setDraft((current) => (current.trim() ? current : entry.body));
+        onToast(formatFriendlyFirestoreError(err, 'Message not sent. Edit it and try again.'));
+      }
+    }
   };
 
   const handleSendFirestore = async () => {
     if (!firebaseUser || !activeFirestoreRoom || sending) return;
     if (!draft.trim() && !attachedImageUrl) return;
-    setSending(true);
-    try {
-      await sendFirestoreChatMessage(activeFirestoreRoom, firebaseUser, state, draft, {
-        ...(replyTarget
-          ? {
-              replyToId: replyTarget.id,
-              replyToSender: replyTarget.senderName,
-              replyToSnippet: replyTarget.snippet,
-            }
-          : {}),
-        ...(attachedImageUrl && channel === 'global' ? { imageUrl: attachedImageUrl } : {}),
-      });
-      setDraft('');
-      setReplyTarget(null);
-      setAttachedImageUrl(null);
-    } catch (err) {
-      onToast(formatFriendlyFirestoreError(err, 'Unable to send message.'));
-    } finally {
-      setSending(false);
-    }
+    const entry: OutboxEntry = {
+      id: `pending_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      roomId: activeFirestoreRoom.id,
+      body: draft,
+      ...(attachedImageUrl && channel === 'global' ? { imageUrl: attachedImageUrl } : {}),
+      ...(replyTarget
+        ? {
+            replyToId: replyTarget.id,
+            replyToSender: replyTarget.senderName,
+            replyToSnippet: replyTarget.snippet,
+          }
+        : {}),
+      createdAtMs: Date.now(),
+      status: 'sending',
+    };
+    // Optimistic: clear the composer right away so sending feels instant.
+    setOutbox((prev) => [...prev, entry]);
+    setDraft('');
+    setReplyTarget(null);
+    setAttachedImageUrl(null);
+    await dispatchOutboxEntry(entry);
+  };
+
+  const handleRetryOutbox = (id: string) => {
+    const entry = outbox.find((e) => e.id === id);
+    if (entry) void dispatchOutboxEntry(entry);
+  };
+
+  const handleDiscardOutbox = (id: string) => {
+    setOutbox((prev) => prev.filter((e) => e.id !== id));
   };
 
   const handleDeleteFirestore = useCallback(
@@ -566,7 +648,7 @@ export function ChatView({
       try {
         await deleteFirestoreChatMessage(activeFirestoreRoom.id, msgId);
       } catch (err) {
-        onToast(formatFriendlyFirestoreError(err, 'Unable to delete message.'));
+        onToast(formatFriendlyFirestoreError(err, 'Couldn’t delete message. Check your connection and try again.'));
       }
     },
     [activeFirestoreRoom, onToast]
@@ -583,7 +665,7 @@ export function ChatView({
         });
         onToast(`Blocked ${msg.senderName}.`);
       } catch (err) {
-        onToast(err instanceof Error ? err.message : 'Unable to block hunter.');
+        onToast(err instanceof Error ? err.message : 'Couldn’t block hunter. Check your connection and try again.');
       }
     },
     [firebaseUser, onToast]
@@ -678,7 +760,7 @@ export function ChatView({
 
   const streamMessages: DiscordStreamMessage[] = useMemo(
     () =>
-      messages.map((m) => ({
+      messages.map((m): DiscordStreamMessage => ({
         id: m.id,
         senderKey: m.senderAstralUid || m.senderUid,
         senderFirebaseUid: m.senderUid,
@@ -693,8 +775,38 @@ export function ChatView({
         moderationFlag: m.moderationFlag,
         createdAtMs: m.createdAtMs,
         canDelete: m.senderUid === firebaseUser?.uid || isFirebaseModerator,
-      })),
-    [firebaseUser?.uid, isFirebaseModerator, messages]
+      }))
+        .concat(
+          outbox
+            .filter((e) => e.roomId === activeFirestoreRoom?.id)
+            .map((e): DiscordStreamMessage => ({
+              id: e.id,
+              senderKey: state.uid || firebaseUser?.uid || 'me',
+              senderFirebaseUid: firebaseUser?.uid,
+              astralUid: state.uid || undefined,
+              senderName: state.settings.name || 'You',
+              senderAvatar: state.pfpUrl ?? undefined,
+              body: e.body,
+              replyToId: e.replyToId,
+              replyToSender: e.replyToSender,
+              replyToSnippet: e.replyToSnippet,
+              imageUrl: e.imageUrl,
+              moderationFlag: 'clean' as const,
+              createdAtMs: e.createdAtMs,
+              canDelete: false,
+              status: e.status,
+            }))
+        ),
+    [
+      activeFirestoreRoom?.id,
+      firebaseUser?.uid,
+      isFirebaseModerator,
+      messages,
+      outbox,
+      state.pfpUrl,
+      state.settings.name,
+      state.uid,
+    ]
   );
 
   const dmRecipientUid = activeDmRoom?.otherAstralUid || dmPendingTarget?.uid || undefined;
@@ -848,7 +960,7 @@ export function ChatView({
     if (activeDmMatchedBlock) {
       void unblockPlayerInFirestore(firebaseUser.uid, activeDmMatchedBlock.uid)
         .then(() => onToast(`Unblocked ${activeDmRoom.title}.`))
-        .catch((err) => onToast(err instanceof Error ? err.message : 'Unable to unblock.'));
+        .catch((err) => onToast(err instanceof Error ? err.message : 'Couldn’t unblock. Check your connection and try again.'));
     } else {
       void blockPlayerInFirestore(firebaseUser.uid, {
         firebaseUid: activeDmOtherUid,
@@ -860,7 +972,7 @@ export function ChatView({
           onToast(`Blocked ${activeDmRoom.title}.`);
           handleReturnToDmOverview();
         })
-        .catch((err) => onToast(err instanceof Error ? err.message : 'Unable to block.'));
+        .catch((err) => onToast(err instanceof Error ? err.message : 'Couldn’t block. Check your connection and try again.'));
     }
   };
 
@@ -920,9 +1032,9 @@ export function ChatView({
   const renderRosterContent = (compactMobile = false) => (
     <div className="space-y-5">
       {/* Ranked Realm Hunters */}
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">
+          <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">
             Top Realm Hunters ({featuredHunters.length})
           </span>
         </div>
@@ -932,11 +1044,11 @@ export function ChatView({
             Syncing realm standings...
           </p>
         ) : (
-          <div className="space-y-0.5">
+          <div className="space-y-[var(--sp-0)]">
             {featuredHunters.slice(0, compactMobile ? 8 : 10).map((hunter) => (
               <div
                 key={hunter.uid}
-                className="flex items-center justify-between gap-2.5 px-2 py-2 rounded-xl hover:bg-[var(--surface)]/45 transition-colors"
+                className="flex items-center justify-between gap-3 px-2 py-2 rounded-xl hover:bg-[var(--surface)]/45 transition-colors"
               >
                 <button
                   type="button"
@@ -944,7 +1056,7 @@ export function ChatView({
                     setRosterOpenMobile(false);
                     onOpenPlayer(hunter.uid);
                   }}
-                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                  className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
                 >
                   <span className="w-8 h-8 rounded-full overflow-hidden bg-[var(--panel2)] shrink-0">
                     <PlayerAvatarImg
@@ -957,7 +1069,7 @@ export function ChatView({
                     <span className="block text-xs font-bold text-[var(--ink)] truncate">
                       {hunter.name}
                     </span>
-                    <span className="block text-[11px] text-[var(--muted)] tabular-nums truncate">
+                    <span className="block text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums truncate">
                       #{hunter.position || '—'} · Lv {hunter.level}
                       {hunter.rankTitle ? ` · ${hunter.rankTitle}` : ''}
                     </span>
@@ -974,7 +1086,7 @@ export function ChatView({
                     }}
                     title={`Message ${hunter.name}`}
                     aria-label={`Message ${hunter.name}`}
-                    className="min-w-[34px] h-8 px-2.5 rounded-lg hover:bg-[var(--gold2)]/18 text-[11px] font-bold text-[var(--gold-ink)] cursor-pointer shrink-0 transition-colors"
+                    className="min-w-[34px] h-8 px-3 rounded-lg hover:bg-[var(--gold2)]/18 text-[length:var(--fs-2xs)] font-bold text-[var(--gold-ink)] cursor-pointer shrink-0 transition-colors"
                   >
                     DM
                   </button>
@@ -989,7 +1101,7 @@ export function ChatView({
       {guilds.length > 0 && (
         <div className="space-y-2 pt-3 border-t border-[var(--border-soft)]/50">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">
+            <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">
               Top Guild Halls
             </span>
             <button
@@ -998,12 +1110,12 @@ export function ChatView({
                 setRosterOpenMobile(false);
                 onOpenGuilds();
               }}
-              className="text-[11px] font-bold text-[var(--gold-ink)] hover:underline cursor-pointer"
+              className="text-[length:var(--fs-2xs)] font-bold text-[var(--gold-ink)] hover:underline cursor-pointer"
             >
               Browse all
             </button>
           </div>
-          <div className="space-y-0.5">
+          <div className="space-y-[var(--sp-0)]">
             {guilds.slice(0, 4).map((g) => {
               const crest = g.images?.pfp || g.image;
               return (
@@ -1014,7 +1126,7 @@ export function ChatView({
                     setRosterOpenMobile(false);
                     onOpenGuilds();
                   }}
-                  className="w-full flex items-center gap-2.5 px-2 py-2 rounded-xl hover:bg-[var(--surface)]/45 text-left cursor-pointer transition-colors"
+                  className="w-full flex items-center gap-3 px-2 py-2 rounded-xl hover:bg-[var(--surface)]/45 text-left cursor-pointer transition-colors"
                 >
                   <span className="w-7 h-7 rounded-full overflow-hidden bg-[var(--panel2)] shrink-0 flex items-center justify-center">
                     {crest ? (
@@ -1025,7 +1137,7 @@ export function ChatView({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-xs font-bold text-[var(--ink)] truncate">{g.name}</span>
-                    <span className="block text-[11px] text-[var(--muted)] tabular-nums">
+                    <span className="block text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums">
                       #{g.rank || '—'} · {g.memberCount} members
                     </span>
                   </span>
@@ -1037,11 +1149,11 @@ export function ChatView({
       )}
 
       {/* Markdown Tricks Reference */}
-      <div className="space-y-1.5 pt-3 border-t border-[var(--border-soft)]">
-        <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">
+      <div className="space-y-2 pt-3 border-t border-[var(--border-soft)]">
+        <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">
           Formatting Shortcuts
         </div>
-        <div className="text-[11px] text-[var(--muted)] leading-relaxed font-mono space-y-1">
+        <div className="text-[length:var(--fs-2xs)] text-[var(--muted)] leading-relaxed font-mono space-y-1">
           <div>
             <span className="text-[var(--ink)]">**bold**</span> ·{' '}
             <span className="text-[var(--ink)]">*italic*</span> ·{' '}
@@ -1083,21 +1195,21 @@ export function ChatView({
           <span className="font-display text-sm font-black tracking-tight text-[var(--gold-ink)] truncate">
             Realm Comms
           </span>
-          <span className="text-[11px] font-medium text-[var(--muted)] truncate">
+          <span className="text-[length:var(--fs-2xs)] font-medium text-[var(--muted)] truncate">
             {firebaseUser ? 'Synced' : 'Channels'}
           </span>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-3.5 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-4 space-y-5">
           {/* Primary Channel Switchers */}
           <div className="space-y-1">
-            <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--muted)]">
+            <div className="px-2 pb-1 text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--muted)]">
               Channels
             </div>
             <button
               type="button"
               onClick={() => switchChannel('global')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold cursor-pointer transition-all ${
+              className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-[length:var(--fs-sm)] font-semibold cursor-pointer transition-all ${
                 channel === 'global'
                   ? 'bg-[var(--gold2)]/16 border border-[var(--gold2)]/38 text-[var(--ink)] shadow-sm'
                   : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] border border-transparent'
@@ -1112,7 +1224,7 @@ export function ChatView({
             <button
               type="button"
               onClick={() => switchChannel('guild')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold cursor-pointer transition-all ${
+              className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-[length:var(--fs-sm)] font-semibold cursor-pointer transition-all ${
                 channel === 'guild'
                   ? 'bg-[var(--gold2)]/16 border border-[var(--gold2)]/38 text-[var(--ink)] shadow-sm'
                   : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] border border-transparent'
@@ -1136,7 +1248,7 @@ export function ChatView({
             <button
               type="button"
               onClick={() => switchChannel('dm')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold cursor-pointer transition-all ${
+              className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-[length:var(--fs-sm)] font-semibold cursor-pointer transition-all ${
                 channel === 'dm'
                   ? 'bg-[var(--gold2)]/16 border border-[var(--gold2)]/38 text-[var(--ink)] shadow-sm'
                   : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] border border-transparent'
@@ -1147,7 +1259,7 @@ export function ChatView({
               </span>
               <span className="truncate flex-1 text-left">Direct Messages</span>
               {dmRooms.length > 0 && (
-                <span className="text-[11px] font-bold text-[var(--gold-ink)] tabular-nums">
+                <span className="text-[length:var(--fs-2xs)] font-bold text-[var(--gold-ink)] tabular-nums">
                   {dmRooms.length}
                 </span>
               )}
@@ -1155,15 +1267,15 @@ export function ChatView({
           </div>
 
           {/* Direct Messages Directory List */}
-          <div className="space-y-2 border-t border-[var(--border-soft)] pt-3.5">
+          <div className="space-y-2 border-t border-[var(--border-soft)] pt-4">
             <div className="px-2 flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--muted)]">
+              <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--muted)]">
                 DM Conversations
               </span>
             </div>
 
             {state.signedIn && firebaseUser && (
-              <div className="px-0.5">
+              <div className="px-[var(--sp-0)]">
                 <div className="relative">
                   <GoldIcon
                     name="search"
@@ -1178,16 +1290,16 @@ export function ChatView({
                     }}
                     placeholder="Find hunter to DM..."
                     aria-label="Search hunter to direct message"
-                    className="w-full pl-8 pr-2.5 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--border-soft)] focus:border-[var(--gold2)]/55 focus:outline-none text-xs text-[var(--ink)] placeholder:text-[var(--muted)]"
+                    className="w-full pl-8 pr-3 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--border-soft)] focus:border-[var(--gold2)]/55 focus:outline-none text-xs text-[var(--ink)] placeholder:text-[var(--muted)]"
                   />
                 </div>
 
                 {dmSearchQuery.trim() && (
-                  <div className="mt-1.5 space-y-0.5 max-h-48 overflow-y-auto">
+                  <div className="mt-1.5 space-y-[var(--sp-0)] max-h-48 overflow-y-auto">
                     {searchingPlayers && dmSearchResults.length === 0 ? (
-                      <div className="text-[11px] text-[var(--muted)] px-2 py-1.5">Searching...</div>
+                      <div className="text-[length:var(--fs-2xs)] text-[var(--muted)] px-2 py-2">Searching...</div>
                     ) : dmSearchResults.length === 0 ? (
-                      <div className="text-[11px] text-[var(--muted)] px-2 py-1.5">No hunters found.</div>
+                      <div className="text-[length:var(--fs-2xs)] text-[var(--muted)] px-2 py-2">No hunters found.</div>
                     ) : (
                       dmSearchResults.map((hunter) => (
                         <button
@@ -1198,9 +1310,9 @@ export function ChatView({
                             if (channel !== 'dm') setChannel('dm');
                             void openDmWithTarget(hunter.uid, hunter.name);
                           }}
-                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-[var(--surface)] text-left cursor-pointer"
+                          className="w-full flex items-center gap-2 px-2 py-2 rounded-lg hover:bg-[var(--surface)] text-left cursor-pointer"
                         >
-                          <div className="w-6 h-6 rounded-full overflow-hidden bg-[var(--surface)] shrink-0 flex items-center justify-center text-[10px] font-bold">
+                          <div className="w-6 h-6 rounded-full overflow-hidden bg-[var(--surface)] shrink-0 flex items-center justify-center text-[length:var(--fs-2xs)] font-bold">
                             <PlayerAvatarImg
                               src={hunter.avatarUrl}
                               name={hunter.name}
@@ -1210,7 +1322,7 @@ export function ChatView({
                           <span className="text-xs font-medium text-[var(--ink)] truncate flex-1">
                             {hunter.name}
                           </span>
-                          <span className="text-[10px] text-[var(--muted)] tabular-nums">
+                          <span className="text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums">
                             Lv {hunter.level}
                           </span>
                         </button>
@@ -1223,7 +1335,7 @@ export function ChatView({
 
             <div className="space-y-1">
               {dmRooms.length === 0 ? (
-                <div className="px-2.5 py-2 text-[11px] text-[var(--muted)] leading-relaxed">
+                <div className="px-3 py-2 text-[length:var(--fs-2xs)] text-[var(--muted)] leading-relaxed">
                   No active DM threads yet.
                 </div>
               ) : (
@@ -1234,14 +1346,14 @@ export function ChatView({
                       key={room.id}
                       type="button"
                       onClick={() => handleSelectDmRoom(room)}
-                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] font-semibold cursor-pointer transition-colors ${
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[length:var(--fs-sm)] font-semibold cursor-pointer transition-colors ${
                         selected
                           ? 'bg-[var(--gold2)]/16 border border-[var(--gold2)]/35 text-[var(--ink)]'
                           : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] border border-transparent'
                       }`}
                     >
                       <span className="flex items-center gap-2 min-w-0">
-                        <span className="w-6 h-6 rounded-full overflow-hidden bg-[var(--surface)] shrink-0 flex items-center justify-center text-[10px]">
+                        <span className="w-6 h-6 rounded-full overflow-hidden bg-[var(--surface)] shrink-0 flex items-center justify-center text-[length:var(--fs-2xs)]">
                           <PlayerAvatarImg
                             src={room.otherAvatar}
                             name={room.title}
@@ -1250,7 +1362,7 @@ export function ChatView({
                         </span>
                         <span className="truncate">{room.title}</span>
                       </span>
-                      <span className="text-[10px] text-[var(--muted)] tabular-nums shrink-0">
+                      <span className="text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums shrink-0">
                         {formatDiscordCompactTime(room.updatedAtMs)}
                       </span>
                     </button>
@@ -1265,7 +1377,7 @@ export function ChatView({
         <div className="h-14 px-3 border-t border-[var(--border-soft)]/50 bg-transparent flex items-center justify-between gap-2 shrink-0">
           {state.signedIn ? (
             <>
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-3 min-w-0">
                 <div className="relative w-8 h-8 rounded-full overflow-hidden bg-[var(--surface)] shrink-0 flex items-center justify-center text-xs font-extrabold">
                   <PlayerAvatarImg
                     src={state.pfpUrl}
@@ -1277,7 +1389,7 @@ export function ChatView({
                   <div className="text-xs font-bold text-[var(--ink)] truncate">
                     {state.settings.name}
                   </div>
-                  <div className="text-[10px] text-[var(--muted)] truncate">
+                  <div className="text-[length:var(--fs-2xs)] text-[var(--muted)] truncate">
                     {firebaseUser
                       ? firebaseUser.isAnonymous
                         ? 'Guest Chat · This Device'
@@ -1294,7 +1406,7 @@ export function ChatView({
                   onClick={() => void signOutFirebase()}
                   title="Disconnect Cloud Chat"
                   aria-label="Disconnect Cloud Chat"
-                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer shrink-0"
+                  className="px-3 py-2 rounded-lg text-[length:var(--fs-2xs)] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer shrink-0"
                 >
                   Sign out
                 </button>
@@ -1317,7 +1429,7 @@ export function ChatView({
         {/* Mobile Channel Header — Dedicated Real-DM Header when inside a DM thread */}
         <header className="lg:hidden shrink-0 pt-[env(safe-area-inset-top,0px)] bg-[var(--bg)]/92 backdrop-blur-xl z-20">
           {inActiveDmThread ? (
-            <div className="min-h-[58px] px-2.5 py-2 border-b border-[var(--border-soft)]/60 flex items-center justify-between gap-1.5">
+            <div className="min-h-[58px] px-3 py-2 border-b border-[var(--border-soft)]/60 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1 min-w-0 flex-1">
                 <button
                   type="button"
@@ -1332,7 +1444,7 @@ export function ChatView({
                   type="button"
                   onClick={handleOpenActiveDmProfile}
                   aria-label={`View ${dmRecipientName}'s profile`}
-                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-xl px-1.5 py-1 hover:bg-[var(--surface)]/65 active:bg-[var(--surface)] cursor-pointer transition-colors group"
+                  className="flex items-center gap-3 min-w-0 flex-1 text-left rounded-xl px-2 py-1 hover:bg-[var(--surface)]/65 active:bg-[var(--surface)] cursor-pointer transition-colors group"
                 >
                   <span className="w-10 h-10 rounded-full overflow-hidden bg-[var(--surface)] ring-1 ring-[var(--gold2)]/40 shrink-0">
                     <PlayerAvatarImg
@@ -1343,7 +1455,7 @@ export function ChatView({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1 min-w-0">
-                      <span className="text-[15px] font-extrabold text-[var(--ink)] leading-tight truncate">
+                      <span className="text-[length:var(--fs-lg)] font-extrabold text-[var(--ink)] leading-tight truncate">
                         <StyledPlayerName
                           name={dmRecipientName}
                           styleId={dmRecipientCosmetics?.nameStyleId}
@@ -1358,14 +1470,14 @@ export function ChatView({
                         />
                       )}
                     </span>
-                    <span className="block text-[11px] text-[var(--muted)] leading-tight truncate mt-0.5 tabular-nums">
+                    <span className="block text-[length:var(--fs-2xs)] text-[var(--muted)] leading-tight truncate mt-0.5 tabular-nums">
                       {dmRecipientSubtitle}
                     </span>
                   </span>
                 </button>
               </div>
 
-              <div className="flex items-center gap-0.5 shrink-0" ref={dmMenuRef}>
+              <div className="flex items-center gap-[var(--sp-0)] shrink-0" ref={dmMenuRef}>
                 {canSearchActiveStream && (
                   <button
                     type="button"
@@ -1405,14 +1517,14 @@ export function ChatView({
                   {dmMenuOpen && (
                     <div
                       role="menu"
-                      className="absolute right-0 top-full mt-1.5 w-48 rounded-2xl bg-[var(--panel)] border border-[var(--border-soft)] shadow-2xl p-1.5 z-50 space-y-0.5"
+                      className="absolute right-0 top-full mt-1.5 w-48 rounded-2xl bg-[var(--panel)] border border-[var(--border-soft)] shadow-2xl p-2 z-50 space-y-[var(--sp-0)]"
                     >
                       {dmRecipientUid && (
                         <button
                           type="button"
                           role="menuitem"
                           onClick={handleOpenActiveDmProfile}
-                          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer text-left"
+                          className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer text-left"
                         >
                           <UserIcon className="w-4 h-4 text-[var(--gold-ink)] shrink-0" />
                           <span>View Profile</span>
@@ -1427,7 +1539,7 @@ export function ChatView({
                             setMessageSearchOpen(true);
                             window.setTimeout(() => messageSearchInputRef.current?.focus(), 40);
                           }}
-                          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer text-left"
+                          className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer text-left"
                         >
                           <Search className="w-4 h-4 text-[var(--muted)] shrink-0" />
                           <span>Search in Chat</span>
@@ -1438,7 +1550,7 @@ export function ChatView({
                           type="button"
                           role="menuitem"
                           onClick={handleToggleBlockActiveDm}
-                          className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-[var(--surface)] cursor-pointer text-left ${
+                          className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-xs font-semibold hover:bg-[var(--surface)] cursor-pointer text-left ${
                             activeDmMatchedBlock ? 'text-[var(--gold-ink)]' : 'text-[var(--bad)]'
                           }`}
                         >
@@ -1457,14 +1569,14 @@ export function ChatView({
             </div>
           ) : (
             <>
-              <div className="min-h-[52px] px-3.5 py-2 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
+              <div className="min-h-[52px] px-4 py-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-3 min-w-0">
                   {renderChannelEmblem()}
                   <div className="min-w-0">
-                    <h1 className="text-[15px] font-extrabold text-[var(--ink)] leading-tight truncate">
+                    <h1 className="text-[length:var(--fs-lg)] font-extrabold text-[var(--ink)] leading-tight truncate">
                       {headerTitle}
                     </h1>
-                    <p className="text-[11px] text-[var(--muted)] leading-tight truncate mt-0.5 tabular-nums">
+                    <p className="text-[length:var(--fs-2xs)] text-[var(--muted)] leading-tight truncate mt-0.5 tabular-nums">
                       {headerSubtitle}
                     </p>
                   </div>
@@ -1498,7 +1610,7 @@ export function ChatView({
                     type="button"
                     onClick={() => setRosterOpenMobile(true)}
                     aria-label="Open Realm Roster and Guide"
-                    className="inline-flex items-center gap-1.5 px-2 h-10 rounded-xl text-xs font-bold text-[var(--ink)] hover:text-[var(--gold-ink)] cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-2 px-2 h-10 rounded-xl text-xs font-bold text-[var(--ink)] hover:text-[var(--gold-ink)] cursor-pointer transition-colors"
                   >
                     <GoldIcon name="user" className="w-4 h-4 text-[var(--gold-ink)]" />
                     <span>Roster</span>
@@ -1565,7 +1677,7 @@ export function ChatView({
                 type="button"
                 onClick={handleOpenActiveDmProfile}
                 aria-label={`View ${dmRecipientName}'s profile`}
-                className="flex items-center gap-2.5 min-w-0 px-2 py-1 rounded-xl hover:bg-[var(--surface)]/70 cursor-pointer transition-colors group text-left"
+                className="flex items-center gap-3 min-w-0 px-2 py-1 rounded-xl hover:bg-[var(--surface)]/70 cursor-pointer transition-colors group text-left"
               >
                 <span className="w-9 h-9 rounded-full overflow-hidden bg-[var(--surface)] ring-1 ring-[var(--gold2)]/40 shrink-0">
                   <PlayerAvatarImg
@@ -1591,7 +1703,7 @@ export function ChatView({
                       />
                     )}
                   </span>
-                  <span className="block text-[11px] text-[var(--muted)] truncate tabular-nums">
+                  <span className="block text-[length:var(--fs-2xs)] text-[var(--muted)] truncate tabular-nums">
                     {dmRecipientSubtitle}
                   </span>
                 </span>
@@ -1600,7 +1712,7 @@ export function ChatView({
           ) : (
             <div className="flex items-center gap-3 min-w-0">
               {renderChannelEmblem()}
-              <div className="min-w-0 flex items-baseline gap-2.5">
+              <div className="min-w-0 flex items-baseline gap-3">
                 <h1 className="text-sm font-extrabold text-[var(--ink)] truncate">{headerTitle}</h1>
                 <span className="text-[var(--muted)] opacity-40" aria-hidden="true">·</span>
                 <span className="text-xs text-[var(--muted)] truncate tabular-nums">{headerSubtitle}</span>
@@ -1622,7 +1734,7 @@ export function ChatView({
                 }}
                 aria-label="Search messages in channel"
                 aria-expanded={messageSearchOpen}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
                   messageSearchOpen
                     ? 'text-[var(--gold-ink)]'
                     : 'text-[var(--muted)] hover:text-[var(--ink)]'
@@ -1637,7 +1749,7 @@ export function ChatView({
               <button
                 type="button"
                 onClick={handleOpenActiveDmProfile}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[var(--muted)] hover:text-[var(--gold-ink)] hover:bg-[var(--surface)] cursor-pointer transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-[var(--muted)] hover:text-[var(--gold-ink)] hover:bg-[var(--surface)] cursor-pointer transition-colors whitespace-nowrap"
               >
                 <UserIcon className="w-3.5 h-3.5" />
                 <span>Profile</span>
@@ -1656,7 +1768,7 @@ export function ChatView({
                 }}
                 aria-label="Toggle Realm Roster panel"
                 aria-pressed={rosterOpenDesktop || rosterOpenMobile}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
                   rosterOpenDesktop
                     ? 'text-[var(--gold-ink)]'
                     : 'text-[var(--muted)] hover:text-[var(--ink)]'
@@ -1671,7 +1783,7 @@ export function ChatView({
               <button
                 type="button"
                 onClick={handleToggleBlockActiveDm}
-                className="px-3 py-1.5 rounded-xl bg-[var(--surface)] hover:bg-rose-500/15 border border-[var(--border-soft)] hover:border-rose-400/40 text-xs font-semibold text-[var(--muted)] hover:text-[var(--bad)] cursor-pointer shrink-0 transition-colors whitespace-nowrap"
+                className="px-3 py-2 rounded-xl bg-[var(--surface)] hover:bg-rose-500/15 border border-[var(--border-soft)] hover:border-rose-400/40 text-xs font-semibold text-[var(--muted)] hover:text-[var(--bad)] cursor-pointer shrink-0 transition-colors whitespace-nowrap"
               >
                 {activeDmMatchedBlock ? 'Unblock Hunter' : 'Block Hunter'}
               </button>
@@ -1718,11 +1830,11 @@ export function ChatView({
         {/* Quick Ranked Hunters Bar — unboxed engraved hunter chips */}
         {featuredHunters.length > 0 && !inActiveDmThread && channel !== 'guild' && (
           <div
-            className={`px-3.5 sm:px-5 py-2.5 border-b border-[var(--border-soft)]/45 bg-transparent flex items-center gap-3.5 overflow-x-auto no-scrollbar shrink-0 ${
+            className={`px-4 sm:px-5 py-3 border-b border-[var(--border-soft)]/45 bg-transparent flex items-center gap-4 overflow-x-auto no-scrollbar shrink-0 ${
               rosterOpenDesktop ? 'xl:hidden' : ''
             }`}
           >
-            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--muted)] whitespace-nowrap shrink-0">
+            <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.12em] text-[var(--muted)] whitespace-nowrap shrink-0">
               {channel === 'dm' && state.signedIn && firebaseUser ? 'Tap to DM' : 'Hunters'}
             </span>
             <div className="flex items-center gap-4">
@@ -1732,7 +1844,7 @@ export function ChatView({
                   type="button"
                   onClick={() => handleHunterStripTap(hunter)}
                   title={`${hunter.name} · Lv ${hunter.level}`}
-                  className="inline-flex items-center gap-2 py-0.5 hover:opacity-85 cursor-pointer shrink-0 transition-opacity"
+                  className="inline-flex items-center gap-2 py-[var(--sp-0)] hover:opacity-85 cursor-pointer shrink-0 transition-opacity"
                 >
                   <span className="w-6 h-6 rounded-full overflow-hidden bg-[var(--surface)] shrink-0">
                     <PlayerAvatarImg
@@ -1763,7 +1875,7 @@ export function ChatView({
                         className="w-9 h-9 opacity-90"
                       />
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <h2 className="font-display text-3xl sm:text-4xl font-black text-[var(--ink)] tracking-tight">
                         {channel === 'global'
                           ? 'Global Realm'
@@ -1783,7 +1895,7 @@ export function ChatView({
                       <button
                         type="button"
                         onClick={onRequireLogin}
-                        className="btn-gold px-6 py-2.5 text-xs cursor-pointer"
+                        className="btn-gold px-6 py-3 text-xs cursor-pointer"
                       >
                         Sign in to Astral
                       </button>
@@ -1791,7 +1903,7 @@ export function ChatView({
                         <button
                           type="button"
                           onClick={onOpenGuilds}
-                          className="btn-outline-gold px-5 py-2.5 text-xs cursor-pointer"
+                          className="btn-outline-gold px-5 py-3 text-xs cursor-pointer"
                         >
                           Browse Guilds
                         </button>
@@ -1839,7 +1951,7 @@ export function ChatView({
                     <div className="inline-flex items-center justify-center text-[var(--gold-ink)]">
                       <GoldIcon name="sparkle" className="w-8 h-8" />
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <h2 className="text-xl font-extrabold text-[var(--ink)]">
                         {autoConnectingCloud || connectingAnon
                           ? 'Connecting to Cloud Chat...'
@@ -1862,12 +1974,12 @@ export function ChatView({
                         </p>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                    <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
                       <button
                         type="button"
                         disabled={isBusyConnecting}
                         onClick={() => void handleConnectAnonymous()}
-                        className="btn-gold px-6 py-2.5 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                        className="btn-gold px-6 py-3 text-xs font-extrabold cursor-pointer disabled:opacity-50"
                       >
                         {autoConnectingCloud || connectingAnon
                           ? 'Connecting...'
@@ -1877,7 +1989,7 @@ export function ChatView({
                         type="button"
                         disabled={isBusyConnecting}
                         onClick={() => void handleConnectGoogle()}
-                        className="btn-outline-gold px-5 py-2.5 text-xs font-bold cursor-pointer disabled:opacity-50"
+                        className="btn-outline-gold px-5 py-3 text-xs font-bold cursor-pointer disabled:opacity-50"
                       >
                         {connectingGoogle ? 'Connecting...' : 'Sign in with Google'}
                       </button>
@@ -1885,7 +1997,7 @@ export function ChatView({
                         <button
                           type="button"
                           onClick={() => switchChannel('guild')}
-                          className="btn-outline-gold px-5 py-2.5 text-xs font-bold cursor-pointer"
+                          className="btn-outline-gold px-5 py-3 text-xs font-bold cursor-pointer"
                         >
                           Open #{guildSlug} Instead
                         </button>
@@ -1908,13 +2020,13 @@ export function ChatView({
                     onChange={(e) => setDmSearchQuery(e.target.value)}
                     placeholder="Search any hunter name or UID..."
                     aria-label="Search hunter to direct message"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[var(--panel2)] border border-[var(--border-soft)] focus:border-[var(--gold2)]/60 focus:outline-none text-sm text-[var(--ink)] placeholder:text-[var(--muted)]"
+                    className="w-full pl-10 pr-4 py-3 rounded-2xl bg-[var(--panel2)] border border-[var(--border-soft)] focus:border-[var(--gold2)]/60 focus:outline-none text-sm text-[var(--ink)] placeholder:text-[var(--muted)]"
                   />
                 </div>
 
                 {dmSearchQuery.trim() ? (
                   <div className="space-y-2">
-                    <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--muted)] px-1">
+                    <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--muted)] px-1">
                       Search Results
                     </div>
                     {searchingPlayers && dmSearchResults.length === 0 ? (
@@ -1930,7 +2042,7 @@ export function ChatView({
                             setDmSearchQuery('');
                             void openDmWithTarget(hunter.uid, hunter.name);
                           }}
-                          className="w-full rounded-2xl bg-[var(--card)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] px-3.5 py-3 flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                          className="w-full rounded-2xl bg-[var(--card)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition-colors"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <span className="w-10 h-10 rounded-full overflow-hidden bg-[var(--surface)] shrink-0">
@@ -1942,7 +2054,7 @@ export function ChatView({
                             </span>
                             <div className="min-w-0 text-left">
                               <div className="text-sm font-bold text-[var(--ink)] truncate">{hunter.name}</div>
-                              <div className="text-[11px] text-[var(--muted)] tabular-nums">Lv {hunter.level}</div>
+                              <div className="text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums">Lv {hunter.level}</div>
                             </div>
                           </div>
                           <span className="text-xs font-bold text-[var(--gold-ink)] shrink-0">Message →</span>
@@ -1952,7 +2064,7 @@ export function ChatView({
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--muted)] px-1">
+                    <div className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.14em] text-[var(--muted)] px-1">
                       Direct Messages ({dmRooms.length})
                     </div>
                     {dmRooms.length === 0 ? (
@@ -1965,7 +2077,7 @@ export function ChatView({
                           key={room.id}
                           type="button"
                           onClick={() => handleSelectDmRoom(room)}
-                          className="w-full rounded-2xl bg-[var(--card)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] px-3.5 py-3 flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                          className="w-full rounded-2xl bg-[var(--card)] hover:bg-[var(--card-hover)] border border-[var(--border-soft)] px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition-colors"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <span className="w-11 h-11 rounded-full overflow-hidden bg-[var(--surface)] ring-1 ring-[var(--border-soft)] shrink-0">
@@ -1977,13 +2089,13 @@ export function ChatView({
                             </span>
                             <div className="min-w-0 text-left">
                               <div className="text-sm font-bold text-[var(--ink)] truncate">{room.title}</div>
-                              <div className="text-[11px] text-[var(--muted)] truncate">
+                              <div className="text-[length:var(--fs-2xs)] text-[var(--muted)] truncate">
                                 Tap to open conversation
                               </div>
                             </div>
                           </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <span className="text-[11px] text-[var(--muted)] tabular-nums">
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-[length:var(--fs-2xs)] text-[var(--muted)] tabular-nums">
                               {formatDiscordCompactTime(room.updatedAtMs)}
                             </span>
                             <ChevronRight className="w-3.5 h-3.5 text-[var(--muted)]/60" aria-hidden="true" />
@@ -2046,13 +2158,17 @@ export function ChatView({
                   onBlockSender={handleBlockSenderStream}
                   onReportMessage={handleReportMessageStream}
                   onDeleteMessage={handleDeleteMessageStream}
+                  peerTyping={isPeerTyping(peerPresence.typingAtMs, presenceNow)}
+                  peerReadAtMs={peerPresence.readAtMs}
+                  onRetryMessage={handleRetryOutbox}
+                  onDiscardMessage={handleDiscardOutbox}
                   endRef={messagesEndRef}
                 />
 
                 {(activeFirestoreRoom || channel === 'global') && (
                   <DiscordComposer
                     draft={draft}
-                    onChangeDraft={setDraft}
+                    onChangeDraft={handleDraftChange}
                     onSend={() => void handleSendFirestore()}
                     disabled={!activeFirestoreRoom}
                     sending={sending}
