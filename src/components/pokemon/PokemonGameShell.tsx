@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_GAME_SETTINGS,
   COLOURBLIND_CLASS,
+  MENU_SECTIONS,
   parseGameSettings,
   serializeGameSettings,
   type GameSettings,
@@ -11,6 +12,7 @@ import {
   addPlaytime,
   createNewSave,
   DEFAULT_SAVE_SUMMARY,
+  formatPlaytime,
   parseSaveSummary,
   serializeSaveSummary,
   withProgress,
@@ -20,6 +22,8 @@ import { GoldIcon } from '../Icons';
 import { TitleScreen } from './TitleScreen';
 import { GameMenu } from './GameMenu';
 import { GameOptions } from './GameOptions';
+import { StoryMode } from './StoryMode';
+import { BoxesPanel, ExtrasPanel, StoryJournalPanel, type CaughtMon } from './GamePanels';
 
 const SAVE_KEY = 'astral_pokemon_save_v1';
 const SETTINGS_KEY = 'astral_pokemon_settings_v1';
@@ -37,6 +41,10 @@ interface PokemonGameShellProps {
   onExit: () => void;
   onToast?: (msg: string) => void;
   autosaveSignal?: number;
+  /** Mount straight into story mode (the "Story Mode" button on the dex page). */
+  startInStory?: boolean;
+  /** Caught Pokémon (from the account inventory) shown in the Boxes panel. */
+  caughtMons?: CaughtMon[];
 }
 
 function readSave(): PokeSaveSummary | null {
@@ -64,15 +72,18 @@ export function PokemonGameShell({
   onExit,
   onToast,
   autosaveSignal = 0,
+  startInStory = false,
+  caughtMons = [],
 }: PokemonGameShellProps) {
   const [save, setSave] = useState<PokeSaveSummary | null>(() => readSave());
   const [settings, setSettings] = useState<GameSettings>(() => readSettings());
-  // Always land on the title screen: chosen deliberately so the player sees
-  // their save card (and the New Game guard) before touching the game.
-  const [stage, setStage] = useState<ShellStage>('title');
+  // Default to the title screen — but a direct "Story Mode" launch jumps
+  // straight into the journey.
+  const [stage, setStage] = useState<ShellStage>(startInStory ? 'game' : 'title');
+  const [storyOpen, setStoryOpen] = useState(startInStory);
   const [menuOpen, setMenuOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [previewSection, setPreviewSection] = useState<MenuSection | null>(null);
+  const [gamePanel, setGamePanel] = useState<'journal' | 'boxes' | 'extras' | null>(null);
   const [savedAtMs, setSavedAtMs] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [muted, setMuted] = useState(() => !readSettings().music);
@@ -136,9 +147,7 @@ export function PokemonGameShell({
         level,
         dexCaught,
         dexSeen,
-        lastLocation: previewSection?.label
-          ? `${previewSection.label} · Astral Town`
-          : base.lastLocation,
+        lastLocation: base.lastLocation,
       });
       // Keep the writing state visible for a beat so the UI acknowledges it.
       window.setTimeout(() => {
@@ -148,7 +157,7 @@ export function PokemonGameShell({
         if (!silent) onToast?.('Progress saved.');
       }, 220);
     },
-    [trainerName, level, dexCaught, dexSeen, persistSave, onToast, previewSection]
+    [trainerName, level, dexCaught, dexSeen, persistSave, onToast]
   );
 
   // Autosave whenever the host signals meaningful progress (battle end, etc).
@@ -187,17 +196,30 @@ export function PokemonGameShell({
   };
 
   const handleSelectSection = (section: MenuSection) => {
-    if (section.preview) {
-      setPreviewSection(section);
+    setMenuOpen(false);
+    if (section.id === 'story' || section.id === 'map') {
+      // The story overworld IS the region map — towns, routes and gym pins.
+      setStoryOpen(true);
       return;
     }
-    setMenuOpen(false);
+    if (section.id === 'journal') {
+      setGamePanel('journal');
+      return;
+    }
+    if (section.id === 'boxes') {
+      setGamePanel('boxes');
+      return;
+    }
     if (section.id === 'options') {
       setOptionsOpen(true);
       return;
     }
     if (section.id === 'online') {
       onOpenTab('ranks');
+      return;
+    }
+    if (section.id === 'save') {
+      writeSave(false);
       return;
     }
     if (section.tab) {
@@ -210,7 +232,7 @@ export function PokemonGameShell({
   useEffect(() => {
     if (stage !== 'game') return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (optionsOpen) return;
+      if (optionsOpen || storyOpen || gamePanel) return;
       const target = e.target as HTMLElement | null;
       const typing =
         target &&
@@ -231,7 +253,7 @@ export function PokemonGameShell({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [stage, menuOpen, optionsOpen]);
+  }, [stage, menuOpen, optionsOpen, storyOpen, gamePanel]);
 
   /* ── render ─────────────────────────────────────────────────── */
 
@@ -251,7 +273,7 @@ export function PokemonGameShell({
           onNewGame={handleNewGame}
           onOnline={() => onOpenTab('ranks')}
           onSettings={() => setOptionsOpen(true)}
-          onExtras={() => setPreviewSection({ ...PREVIEW_EXTRAS })}
+          onExtras={() => setGamePanel('extras')}
         />
 
         {optionsOpen && (
@@ -263,9 +285,7 @@ export function PokemonGameShell({
           />
         )}
 
-        {previewSection && (
-          <PreviewPanel section={previewSection} onClose={() => setPreviewSection(null)} />
-        )}
+        {gamePanel === 'extras' && <ExtrasPanel onClose={() => setGamePanel(null)} />}
 
         <button
           type="button"
@@ -280,71 +300,130 @@ export function PokemonGameShell({
 
   return (
     <div className={shellClass}>
-      {/* In-game hub background */}
+      {/* In-game pause menu: trainer card on the left, section list on the right */}
       <div className="relative flex-1 min-h-0 overflow-y-auto">
         <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
           <div className="absolute inset-0 bg-[radial-gradient(70%_50%_at_50%_8%,rgba(201,162,77,0.16),transparent_72%)]" />
         </div>
 
-        <div className="relative z-10 mx-auto w-full max-w-4xl px-4 py-8 sm:py-14">
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--muted)]">
-            Astral Pokémon
-          </p>
-          <h1 className="mt-1 text-3xl sm:text-5xl font-black text-[var(--ink)] tracking-tight">
-            {save?.trainerName || trainerName || 'Trainer'}
-          </h1>
-          <p className="mt-1 text-xs text-[var(--muted)]">
-            {save?.lastLocation ?? 'Astral Town'} · Level {save?.level ?? level}
-          </p>
+        <div className="relative z-10 mx-auto w-full max-w-4xl px-4 py-5 sm:py-8">
+          <header className="flex items-center justify-between gap-3">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--muted)]">
+              Astral Pokémon
+              <span className="ml-2 text-[var(--gold-ink)]">
+                {save?.lastLocation ?? 'Astral Town'}
+              </span>
+            </p>
+            <button
+              type="button"
+              onClick={onExit}
+              className="px-3 py-1.5 rounded-full bg-[var(--panel)]/80 backdrop-blur border border-[var(--border-soft)] text-[10px] font-bold text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              Leave
+            </button>
+          </header>
 
-          <div className="mt-6 grid gap-2 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => setMenuOpen(true)}
-              className="btn-gold px-4 py-3 text-xs font-extrabold cursor-pointer inline-flex items-center justify-center gap-2"
-            >
-              <GoldIcon name="sliders" className="w-4 h-4" />
-              Open Menu
-              <kbd className="ml-1 px-1.5 py-0.5 rounded bg-black/25 text-[9px] font-bold">X</kbd>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenTab('pokemon')}
-              className="btn-outline-gold px-4 py-3 text-xs font-extrabold cursor-pointer inline-flex items-center justify-center gap-2"
-            >
-              <GoldIcon name="target" className="w-4 h-4" />
-              Pokédex
-            </button>
+          <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,290px)_minmax(0,1fr)] sm:items-start">
+            {/* Trainer card */}
+            <aside className="pk-plate p-3.5">
+              <div className="flex items-center gap-3">
+                <span className="w-10 h-10 rounded-full gold-fill flex items-center justify-center shrink-0">
+                  <GoldIcon name="crown" className="w-5 h-5 text-[var(--gold-text)]" />
+                </span>
+                <div className="min-w-0">
+                  <div className="pk-plate-name text-base font-black truncate">
+                    {save?.trainerName || trainerName || 'Trainer'}
+                  </div>
+                  <div className="pk-plate-lv text-[11px] font-bold tabular-nums">
+                    Level {save?.level ?? level} · {formatPlaytime(save?.playtimeSeconds ?? 0)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3 flex items-center gap-1" aria-label={`${save?.badges ?? 0} badges earned`}>
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <span
+                    key={i}
+                    className={`w-3 h-3 rounded-[3px] rotate-45 border ${
+                      i < (save?.badges ?? 0)
+                        ? 'gold-fill border-[var(--gold1)]'
+                        : 'bg-[var(--surface)] border-[var(--border-soft)]'
+                    }`}
+                  />
+                ))}
+              </div>
+
+              <dl className="mt-3 grid grid-cols-2 gap-2 text-[10px]">
+                <div className="rounded-lg bg-[var(--surface)] border border-[var(--border-soft)] px-2 py-1.5">
+                  <dt className="font-bold uppercase tracking-wider text-[#7a7a7a]">Pokédex</dt>
+                  <dd className="text-sm font-black text-[#282828] tabular-nums">
+                    {save?.dexCaught ?? 0}
+                    <span className="font-bold text-[#7a7a7a]"> caught</span>
+                  </dd>
+                </div>
+                <div className="rounded-lg bg-[var(--surface)] border border-[var(--border-soft)] px-2 py-1.5">
+                  <dt className="font-bold uppercase tracking-wider text-[#7a7a7a]">Badges</dt>
+                  <dd className="text-sm font-black text-[#282828] tabular-nums">
+                    {save?.badges ?? 0}/8
+                  </dd>
+                </div>
+              </dl>
+
+              <p className="mt-2.5 text-[10px] font-bold text-[#7a7a7a]">
+                Last seen at <span className="text-[#282828]">{save?.lastLocation ?? 'Astral Town'}</span>
+              </p>
+            </aside>
+
+            {/* Section menu */}
+            <nav className="grid gap-1.5 content-start" role="menu" aria-label="Game menu">
+              {MENU_SECTIONS.map((section) => (
+                <button
+                  key={section.id}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => handleSelectSection(section)}
+                  className="game-menu-row w-full text-left rounded-xl px-3 py-2.5 flex items-center gap-2.5 border border-[var(--border-soft)] bg-[var(--panel)]/85 hover:bg-[var(--panel2)] hover:border-[var(--gold2)]/50 transition-all cursor-pointer"
+                >
+                  <span className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-[var(--surface)] border border-[var(--border-soft)] text-[var(--gold-ink)]">
+                    <GoldIcon name={section.icon} className="w-4 h-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5">
+                      <span className="text-xs font-extrabold text-[var(--ink)] truncate">
+                        {section.label}
+                      </span>
+                    </span>
+                    <span className="block text-[10px] text-[var(--muted)] truncate leading-tight">
+                      {section.hint}
+                    </span>
+                  </span>
+                  {section.shortcut && (
+                    <kbd className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded bg-black/50 border border-[var(--border-soft)] text-[9px] font-bold text-[var(--muted)] shrink-0">
+                      {section.shortcut}
+                    </kbd>
+                  )}
+                </button>
+              ))}
+            </nav>
           </div>
 
-          <p className="mt-6 text-[11px] text-[var(--muted)] leading-relaxed max-w-md">
-            The hub is your quick access to everything. Press{' '}
-            <kbd className="px-1 py-0.5 rounded bg-black/60 border border-[var(--border-soft)] text-[10px]">
+          <p className="mt-4 text-[10px] text-[var(--muted)] leading-relaxed">
+            Press{' '}
+            <kbd className="px-1 py-0.5 rounded bg-black/60 border border-[var(--border-soft)]">
               X
             </kbd>{' '}
-            at any time to open it, or pick a section below.
+            at any time to reopen the quick menu.
           </p>
-
-          <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {HUB_TILES.map((tile) => (
-              <button
-                key={tile.id}
-                type="button"
-                onClick={() => {
-                  setPreviewSection(null);
-                  setMenuOpen(true);
-                }}
-                className="rounded-xl border border-[var(--border-soft)] bg-[var(--panel)]/85 px-3 py-3 text-left hover:bg-[var(--panel2)] cursor-pointer transition-colors"
-              >
-                <GoldIcon name={tile.icon} className="w-4 h-4 text-[var(--gold-ink)]" />
-                <span className="mt-1.5 block text-[11px] font-extrabold text-[var(--ink)]">
-                  {tile.label}
-                </span>
-              </button>
-            ))}
-          </div>
         </div>
       </div>
+
+      {storyOpen && (
+        <StoryMode
+          playerName={save?.trainerName || trainerName || 'Trainer'}
+          onExit={() => setStoryOpen(false)}
+          onToast={onToast}
+        />
+      )}
 
       {menuOpen && (
         <GameMenu
@@ -367,51 +446,10 @@ export function PokemonGameShell({
         />
       )}
 
-      {previewSection && (
-        <PreviewPanel section={previewSection} onClose={() => setPreviewSection(null)} />
+      {gamePanel === 'journal' && <StoryJournalPanel onClose={() => setGamePanel(null)} />}
+      {gamePanel === 'boxes' && (
+        <BoxesPanel caughtMons={caughtMons} onClose={() => setGamePanel(null)} />
       )}
-    </div>
-  );
-}
-
-/* ─────────────────────────── extras ─────────────────────────── */
-
-const PREVIEW_EXTRAS = {
-  id: 'journal' as const,
-  label: 'Extras',
-  hint: 'Mystery Gift, Pokémon HOME transfer, news and events, credits.',
-  icon: 'star' as const,
-  preview: true,
-};
-
-const HUB_TILES: Array<{ id: string; label: string; icon: Parameters<typeof GoldIcon>[0]['name'] }> = [
-  { id: 'pokedex', label: 'Pokédex', icon: 'target' },
-  { id: 'party', label: 'Party', icon: 'user' },
-  { id: 'bag', label: 'Bag', icon: 'bag' },
-  { id: 'boxes', label: 'Boxes', icon: 'pc' },
-];
-
-/** Honest placeholder: says what is coming rather than faking a screen. */
-function PreviewPanel({ section, onClose }: { section: MenuSection; onClose: () => void }) {
-  return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md px-4">
-      <div className="w-full max-w-sm rounded-2xl border border-[color-mix(in_srgb,var(--gold2)_36%,transparent)] bg-[var(--panel)] p-5 text-center">
-        <span className="mx-auto w-11 h-11 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] flex items-center justify-center text-[var(--gold-ink)]">
-          <GoldIcon name={section.icon} className="w-5 h-5" />
-        </span>
-        <h2 className="mt-3 text-base font-extrabold text-[var(--ink)]">{section.label}</h2>
-        <p className="mt-1 text-xs text-[var(--muted)] leading-relaxed">{section.hint}</p>
-        <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-[var(--gold-ink)]/80">
-          Not built yet
-        </p>
-        <button
-          type="button"
-          onClick={onClose}
-          className="btn-outline-gold mt-4 px-4 py-2 text-xs font-bold cursor-pointer"
-        >
-          Back
-        </button>
-      </div>
     </div>
   );
 }

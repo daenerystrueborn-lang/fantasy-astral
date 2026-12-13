@@ -52,6 +52,42 @@ interface HomeViewProps {
   onOpenPlayer: (uid: string) => void;
   onOpenPremium: () => void;
   onOpenLogin: () => void;
+  /** True once the first world sync settled (success or failure). */
+  worldReady?: boolean;
+  /** Re-runs the world sync when live data failed to load. */
+  onRetryWorld?: () => void;
+}
+
+/** Distinguishes "still loading" from "failed / empty" so Home never shows a
+ *  permanent Loading… placeholder when the world sync errors out. */
+function WorldDataState({
+  ready,
+  loadingCopy,
+  unavailableCopy,
+  onRetry,
+}: {
+  ready: boolean;
+  loadingCopy: string;
+  unavailableCopy: string;
+  onRetry?: () => void;
+}) {
+  if (!ready) {
+    return <p className="text-xs text-[var(--muted)] py-5">{loadingCopy}</p>;
+  }
+  return (
+    <div className="py-5 text-center space-y-2">
+      <p className="text-xs text-[var(--muted)]">{unavailableCopy}</p>
+      {onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="btn-outline-gold px-4 py-2 text-xs font-bold cursor-pointer"
+        >
+          Retry
+        </button>
+      )}
+    </div>
+  );
 }
 
 export function HomeView({
@@ -70,6 +106,8 @@ export function HomeView({
   onOpenPlayer,
   onOpenPremium,
   onOpenLogin,
+  worldReady = false,
+  onRetryWorld,
 }: HomeViewProps) {
   const featuredCast = seasonRoster.slice(0, 3);
   const spotlightShop = shopItems.slice(0, 3);
@@ -545,9 +583,14 @@ export function HomeView({
           </div>
 
           {topThree.length === 0 ? (
-            <p className="text-xs text-[var(--muted)] py-6 text-center">
-              Loading live standings...
-            </p>
+            <div className="py-6">
+              <WorldDataState
+                ready={worldReady}
+                loadingCopy="Loading live standings..."
+                unavailableCopy="Live standings couldn't be loaded right now."
+                onRetry={onRetryWorld}
+              />
+            </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-6 items-end pt-1">
               {topThree.map((entry, idx) => {
@@ -719,7 +762,12 @@ export function HomeView({
           </div>
 
           {premiumPlans.length === 0 ? (
-            <p className="text-xs text-[var(--muted)] py-5">Loading live plans...</p>
+            <WorldDataState
+              ready={worldReady}
+              loadingCopy="Loading live plans..."
+              unavailableCopy="Premium plans couldn't be loaded right now."
+              onRetry={onRetryWorld}
+            />
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 tabular-nums">
               {premiumPlans.map((plan) => (

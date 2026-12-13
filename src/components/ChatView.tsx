@@ -687,6 +687,18 @@ export function ChatView({
   const handleSendFirestore = async () => {
     if (!firebaseUser || !activeFirestoreRoom || sending) return;
     if (!draft.trim() && !attachedImageUrl) return;
+    // Drives the composer's send-button lockout (was never set before, so the
+    // button never showed a sending state).
+    setSending(true);
+    try {
+      await dispatchEntry();
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const dispatchEntry = async () => {
+    if (!activeFirestoreRoom) return;
     const entry: OutboxEntry = {
       id: `pending_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       roomId: activeFirestoreRoom.id,

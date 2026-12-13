@@ -185,11 +185,6 @@ export function GameMenu({
                       <span className="text-xs font-extrabold text-[var(--ink)] truncate">
                         {section.label}
                       </span>
-                      {section.preview && (
-                        <span className="text-[8px] font-black uppercase tracking-wider text-[var(--muted)]/80 px-1 py-[1px] rounded bg-[var(--panel2)] border border-[var(--border-soft)]">
-                          Soon
-                        </span>
-                      )}
                     </span>
                     <span className="block text-[10px] text-[var(--muted)] truncate leading-tight">
                       {section.hint}

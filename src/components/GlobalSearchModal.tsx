@@ -55,6 +55,7 @@ export function GlobalSearchModal({
   const [remotePlayers, setRemotePlayers] = useState<LeaderboardEntry[]>([]);
   const [remoteLookup, setRemoteLookup] = useState<LookupAccountResult | null>(null);
   const [searchingPlayers, setSearchingPlayers] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   useEffect(() => {
     const dlg = dialogRef.current;
@@ -140,9 +141,14 @@ export function GlobalSearchModal({
     if (!query.trim()) return;
     try {
       setSearchingPlayers(true);
+      setSearchError(null);
       const res = await searchBotPlayers(botApiUrl, query.trim());
       setRemotePlayers(res.matches);
       setRemoteLookup(res.lookupMatch);
+    } catch {
+      setRemotePlayers([]);
+      setRemoteLookup(null);
+      setSearchError('Couldn’t search players right now. Check your connection and try again.');
     } finally {
       setSearchingPlayers(false);
     }
@@ -196,6 +202,7 @@ export function GlobalSearchModal({
               setQuery(e.target.value);
               setRemotePlayers([]);
               setRemoteLookup(null);
+              setSearchError(null);
             }}
             placeholder="Search hunters, guilds, weapons, characters, Pokemon..."
             className="flex-1 px-4 py-3 rounded-full bg-[var(--panel2)] border border-[var(--border-soft)] text-sm text-[var(--ink)] placeholder:text-[var(--muted)]"
@@ -210,6 +217,15 @@ export function GlobalSearchModal({
             </button>
           )}
         </form>
+
+        {searchError && (
+          <p
+            role="alert"
+            className="text-xs font-semibold text-[#e0713f] bg-[#e0713f]/10 border border-[#e0713f]/30 rounded-xl px-3 py-2"
+          >
+            {searchError}
+          </p>
+        )}
 
         <div className="max-h-[58vh] overflow-y-auto space-y-4 pr-1">
           {!q && (onOpenChat || onOpenRanks) && (

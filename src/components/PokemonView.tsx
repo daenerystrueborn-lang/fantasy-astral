@@ -8,6 +8,7 @@ import {
   type PokemonStarter,
 } from '../data/botData';
 import type { PlayerState } from '../engine/gameRules';
+import { markDexSeen } from '../engine/pokemon/dexSeen';
 import { FadeUp } from './FadeUp';
 import { ELEMENT_META, GoldIcon, GoldSwirlCrest, PokemonArtwork } from './Icons';
 import { Tabs } from './ui/Tab';
@@ -21,6 +22,7 @@ interface PokemonViewProps {
   onRequireLogin: () => void;
   onStartBattle?: () => void;
   onOpenGame?: () => void;
+  onOpenStory?: () => void;
   onBack: () => void;
 }
 
@@ -43,6 +45,7 @@ export function PokemonView({
   onRequireLogin,
   onStartBattle,
   onOpenGame,
+  onOpenStory,
   onBack,
 }: PokemonViewProps) {
   const [subTab, setSubTab] = useState<'dex' | 'league'>('dex');
@@ -59,6 +62,7 @@ export function PokemonView({
 
   const openPokemonModal = (next: { dexId: number; name: string; fallbackMon?: MonsterEntry } | null) => {
     setSelectedDex(next);
+    if (next) markDexSeen(next.dexId);
     onSelectDexChange?.(next?.dexId ?? null);
   };
 
@@ -75,6 +79,7 @@ export function PokemonView({
       name: localMon?.name ?? starterMon?.name ?? `Pokemon #${initialDexId}`,
       fallbackMon: localMon,
     });
+    markDexSeen(initialDexId);
   }, [initialDexId, starters]);
 
   useEffect(() => {
@@ -191,19 +196,45 @@ export function PokemonView({
         <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 flex flex-wrap items-end justify-between gap-4">
           <FadeUp immediate index={0}>
             <span className="text-[length:var(--fs-2xs)] font-bold uppercase tracking-[0.16em] text-[#FFAA6D]">
-              PokeAPI &amp; Sinnoh League
+              Pokédex · Sinnoh League
             </span>
             <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight mt-0.5">
-              Pokemon &amp; Sinnoh League
+              Pokémon
             </h1>
             <p className="text-xs sm:text-sm text-[var(--muted)] mt-1">
-              Powered by PokeAPI &amp; Astral Bot Regions ({regions.length || 9} regions)
+              {[
+                starters.length > 0 ? `${starters.length} starters` : null,
+                regions.length > 0 ? `${regions.length} regions` : null,
+                `${SINNOH_POKEDEX_SPECIES.length} Sinnoh highlights`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </p>
           </FadeUp>
 
           <FadeUp immediate index={1} className="space-y-2 w-full sm:w-auto">
             <Tabs variant="segmented" label="Pokemon sections" items={[{ id: 'dex', label: 'Pokedex & Starters' }, { id: 'league', label: `Sinnoh League (${LEAGUE_MASTERS.length})` }]} value={subTab} onChange={setSubTab} />
             <div className="flex flex-col sm:flex-row gap-2 w-full">
+              {onOpenStory && (
+                <button
+                  type="button"
+                  onClick={onOpenStory}
+                  className="btn-gold w-full sm:w-auto px-5 py-2.5 text-xs font-extrabold cursor-pointer inline-flex items-center justify-center gap-2"
+                >
+                  <GoldIcon name="swords" className="w-4 h-4" />
+                  Story Mode
+                </button>
+              )}
+              {onStartBattle && (
+                <button
+                  type="button"
+                  onClick={onStartBattle}
+                  className="btn-outline-gold w-full sm:w-auto px-5 py-2.5 text-xs font-extrabold cursor-pointer inline-flex items-center justify-center gap-2"
+                >
+                  <GoldIcon name="target" className="w-4 h-4" />
+                  Enter Battle
+                </button>
+              )}
               {onOpenGame && (
                 <button
                   type="button"
@@ -212,16 +243,6 @@ export function PokemonView({
                 >
                   <GoldIcon name="ball" className="w-4 h-4" />
                   Title &amp; Menu
-                </button>
-              )}
-              {onStartBattle && (
-                <button
-                  type="button"
-                  onClick={onStartBattle}
-                  className="btn-gold w-full sm:w-auto px-5 py-2.5 text-xs font-extrabold cursor-pointer inline-flex items-center justify-center gap-2"
-                >
-                  <GoldIcon name="target" className="w-4 h-4" />
-                  Enter Battle
                 </button>
               )}
             </div>
@@ -258,6 +279,36 @@ export function PokemonView({
             </button>
           </form>
           {searchError && <p className="text-xs text-[var(--bad)]">{searchError}</p>}
+
+          {/* World regions from /api/pokemon/meta */}
+          {regions.length > 0 && (
+            <section aria-labelledby="regions-heading" className="space-y-3">
+              <h2
+                id="regions-heading"
+                className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--muted)]"
+              >
+                Regions ({regions.length})
+              </h2>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {regions.map((r) => (
+                  <div
+                    key={r.key}
+                    className="rounded-2xl bg-[var(--card)] border border-[var(--border-soft)] p-3 text-center"
+                  >
+                    <div className="text-sm font-extrabold text-[var(--ink)] capitalize">
+                      {r.key.replace(/[-_]+/g, ' ')}
+                    </div>
+                    <div className="text-xs text-[var(--muted)] tabular-nums mt-0.5">
+                      #{r.from}–{r.to}
+                    </div>
+                    <div className="text-[10px] font-bold text-[var(--gold-ink)] tabular-nums mt-0.5">
+                      {Math.max(0, r.to - r.from + 1)} species
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Bot Starters from /api/pokemon/meta */}
           {starters.length > 0 && (

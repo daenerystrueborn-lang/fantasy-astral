@@ -56,6 +56,8 @@ export interface BattleActResult {
   outcome?: 'won' | 'lost' | 'caught' | 'ran';
   caught?: { dexId: number; name: string; level: number };
   rewards?: { coins?: number; exp?: number; items?: string[] };
+  /** Set when the request never reached the server (offline / network down). */
+  offline?: boolean;
 }
 
 /** Stat keys the API might use, mapped onto our canonical names. */
@@ -190,6 +192,7 @@ export function normaliseMove(raw: unknown, index: number): MoveData {
     power: num(o.power ?? o.basePower, category === 'status' ? 0 : 40),
     accuracy: num(o.accuracy, 100),
     pp: num(o.pp ?? o.maxPp, 20),
+    maxPp: num(o.maxPp ?? o.pp, 20),
     priority: num(o.priority, 0),
     status: (o.status ?? o.inflicts) as MoveData['status'],
     statusChance: num(o.statusChance ?? o.effectChance, o.status ? 100 : 0),
@@ -390,7 +393,13 @@ export async function attemptCatch(
     });
     return normaliseActResult(data);
   } catch (err) {
-    return { snapshot: null, log: [apiErrorMessage(err, 'Could not throw a ball.').message] };
+    return {
+      snapshot: null,
+      log: [apiErrorMessage(err, 'Could not throw a ball.').message],
+      // An HTTP status means the server answered (and refused); only a
+      // transport-level failure counts as offline.
+      offline: !(err as { status?: number }).status,
+    };
   }
 }
 
