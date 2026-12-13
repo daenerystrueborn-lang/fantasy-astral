@@ -100,6 +100,75 @@ const SLOT_META: Record<string, { label: string; icon: 'shield' | 'crown' | 'spa
   relic: { label: 'Relic', icon: 'gem' },
 };
 
+/** SVG donut showing the win rate with the record in the middle. */
+function WinRateDonut({ wins, losses }: { wins: number; losses: number }) {
+  const total = wins + losses;
+  const rate = total > 0 ? wins / total : 0;
+  const radius = 54;
+  const circumference = 2 * Math.PI * radius;
+  return (
+    <div className="relative shrink-0 w-[136px] h-[136px]" role="img" aria-label={`Win rate ${Math.round(rate * 100)} percent`}>
+      <svg viewBox="0 0 136 136" className="w-full h-full -rotate-90">
+        <circle
+          cx="68"
+          cy="68"
+          r={radius}
+          fill="none"
+          stroke="rgba(255,255,255,0.08)"
+          strokeWidth="13"
+        />
+        <circle
+          cx="68"
+          cy="68"
+          r={radius}
+          fill="none"
+          stroke={rate >= 0.5 ? '#34d399' : '#f87171'}
+          strokeWidth="13"
+          strokeLinecap="round"
+          strokeDasharray={`${(rate * circumference).toFixed(2)} ${circumference.toFixed(2)}`}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <div className="text-2xl font-black text-white tabular-nums leading-none">
+          {total > 0 ? `${Math.round(rate * 100)}%` : '—'}
+        </div>
+        <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)] mt-1">
+          Win rate
+        </div>
+        <div className="text-[11px] font-extrabold text-[var(--gold-ink)] tabular-nums mt-0.5">
+          {wins}W · {losses}L
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Two-tone bar splitting the record into wins and losses. */
+function BattleFormBar({ wins, losses }: { wins: number; losses: number }) {
+  const total = wins + losses;
+  if (total === 0) {
+    return (
+      <div className="h-2 rounded-full overflow-hidden bg-[var(--surface)] flex items-center justify-center">
+        <span className="text-[9px] font-bold text-[var(--muted)]">Battle to start your form</span>
+      </div>
+    );
+  }
+  const winPct = (wins / total) * 100;
+  return (
+    <div
+      className="h-2 rounded-full overflow-hidden flex bg-[var(--surface)]"
+      role="img"
+      aria-label={`${wins} wins, ${losses} losses`}
+    >
+      <div
+        className="h-full bg-emerald-400 transition-all duration-500"
+        style={{ width: `${winPct}%` }}
+      />
+      <div className="h-full bg-red-400/80 flex-1" />
+    </div>
+  );
+}
+
 export function ProfileView({
   state,
   meta,
@@ -507,6 +576,55 @@ export function ProfileView({
               ))}
             </div>
           </div>
+
+          {/* Battle record: win-rate donut + form bar */}
+          <FadeUp index={2} className="max-w-6xl mx-auto px-4 sm:px-6 space-y-3">
+            <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--muted)]">
+              Battle Record
+            </h2>
+            <div className="rounded-2xl bg-[var(--card)]/70 backdrop-blur-sm border border-[var(--border-soft)] p-4 flex flex-col sm:flex-row items-center gap-5">
+              <WinRateDonut wins={state.wins} losses={state.losses} />
+              <div className="flex-1 w-full space-y-3">
+                <div className="grid grid-cols-3 gap-2 tabular-nums">
+                  <div className="rounded-xl bg-[var(--surface)] py-2 text-center">
+                    <div className="text-[length:var(--fs-2xs)] font-bold text-[var(--muted)]">
+                      Wins
+                    </div>
+                    <div className="text-base font-extrabold text-emerald-400 mt-0.5">
+                      {state.wins}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[var(--surface)] py-2 text-center">
+                    <div className="text-[length:var(--fs-2xs)] font-bold text-[var(--muted)]">
+                      Losses
+                    </div>
+                    <div className="text-base font-extrabold text-red-400 mt-0.5">
+                      {state.losses}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[var(--surface)] py-2 text-center">
+                    <div className="text-[length:var(--fs-2xs)] font-bold text-[var(--muted)]">
+                      Streak
+                    </div>
+                    <div className="text-base font-extrabold text-[var(--gold-ink)] mt-0.5">
+                      {state.wins > state.losses ? 'W' : state.losses > state.wins ? 'L' : '—'}
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <div className="flex justify-between text-[length:var(--fs-2xs)] font-bold text-[var(--muted)] mb-1">
+                    <span>Form</span>
+                    <span className="tabular-nums">
+                      {state.wins + state.losses > 0
+                        ? `${Math.round((state.wins / (state.wins + state.losses)) * 100)}% win rate`
+                        : 'No battles yet'}
+                    </span>
+                  </div>
+                  <BattleFormBar wins={state.wins} losses={state.losses} />
+                </div>
+              </div>
+            </div>
+          </FadeUp>
 
           {/* Live Board Rankings */}
           {rankEntries.length > 0 && (

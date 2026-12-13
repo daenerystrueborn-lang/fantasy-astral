@@ -36,7 +36,10 @@ export interface MoveData {
   category: 'physical' | 'special' | 'status';
   power: number;
   accuracy: number;
+  /** Remaining PP; hits 0 when the move is spent. */
   pp: number;
+  /** Original PP total, kept so the UI can show "PP 12/15". */
+  maxPp?: number;
   priority?: number;
   /** Secondary status this move can inflict. */
   status?: 'burn' | 'poison' | 'toxic' | 'paralysis' | 'sleep' | 'freeze';
@@ -92,6 +95,24 @@ export interface BattleMon {
   shiny?: boolean;
   gender?: 'male' | 'female' | 'genderless';
 }
+
+/**
+ * Struggle: what a Pokémon resorts to when every move is out of PP. A normal
+ * physical hit that costs the user a quarter of the damage it deals.
+ */
+export const STRUGGLE_MOVE: MoveData = {
+  id: 'struggle',
+  name: 'Struggle',
+  type: 'normal',
+  category: 'physical',
+  power: 50,
+  accuracy: 100,
+  pp: 1,
+  maxPp: 1,
+  recoil: 0.25,
+  animation: 'punch',
+  description: 'Used when no PP is left. The user takes recoil damage.',
+};
 
 export type BattleSide = 'player' | 'foe';
 
@@ -202,6 +223,27 @@ export function calculateDamage(params: {
   return { damage, effectiveness, critical, missed: false, immune: false };
 }
 
+/**
+ * Damage a move is expected to deal on average — mid damage roll, no crit.
+ * Pure and side-effect free, so the AI can score moves with it.
+ */
+export function estimateDamage(params: {
+  attacker: BattleMon;
+  defender: BattleMon;
+  move: MoveData;
+}): number {
+  const { attacker, defender, move } = params;
+  if (move.category === 'status' || move.power <= 0) return 0;
+  if (defender.fainted) return 0;
+  return calculateDamage({
+    attacker,
+    defender,
+    move,
+    critical: false,
+    damageFactor: 0.925,
+  }).damage;
+}
+
 /** Who moves first. Priority beats speed; ties are broken by the RNG. */
 export function resolveTurnOrder(
   a: { side: BattleSide; mon: BattleMon; move: MoveData },
@@ -247,7 +289,7 @@ export function createBattleMon(params: {
     stats: { ...params.stats },
     maxHp,
     hp,
-    moves: params.moves.map((m) => ({ ...m })),
+    moves: params.moves.map((m) => ({ ...m, maxPp: m.maxPp ?? m.pp })),
     status: params.status ?? 'none',
     stages: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
     sleepTurns: params.status === 'sleep' ? 2 : 0,

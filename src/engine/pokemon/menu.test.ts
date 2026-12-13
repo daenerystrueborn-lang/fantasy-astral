@@ -13,10 +13,11 @@ import {
   serializeGameSettings,
 } from './menu';
 
-test('the hub has exactly the ten sections, in order', () => {
+test('the hub has exactly the eleven sections, in order', () => {
   assert.deepEqual(
     MENU_SECTIONS.map((s) => s.id),
     [
+      'story',
       'pokedex',
       'party',
       'bag',
@@ -39,10 +40,11 @@ test('every section is labelled, hinted, iconed and gettable', () => {
     assert.ok(section.hint.length > 0, `${section.id} needs a hint`);
     assert.ok(section.icon.length > 0, `${section.id} needs an icon`);
     assert.ok(section.shortcut, `${section.id} needs a shortcut`);
-    // A row either navigates somewhere or is an explicit preview.
+    // A row either navigates to an app screen or opens a view in place.
+    const inPlace = new Set(['save', 'options', 'story', 'map', 'journal', 'boxes']);
     assert.ok(
-      section.tab !== undefined || section.preview === true || section.id === 'save' || section.id === 'options',
-      `${section.id} must navigate or declare preview`
+      section.tab !== undefined || inPlace.has(section.id),
+      `${section.id} must navigate or open in place`
     );
   }
 });

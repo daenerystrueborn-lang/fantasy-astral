@@ -15,7 +15,8 @@ interface ShopViewProps {
   initialItemId?: string | null;
   onSelectItemChange?: (itemId: string | null) => void;
   onRefresh: () => void;
-  onBuyItem: (item: ShopEntry) => Promise<void>;
+  /** Resolves `true` only when the purchase actually went through. */
+  onBuyItem: (item: ShopEntry) => Promise<boolean>;
   onRequireLogin: () => void;
   onOpenPremium?: () => void;
   onBack: () => void;
@@ -95,8 +96,10 @@ export function ShopView({
     if (buyingIds.has(item.id)) return;
     setBuyingIds((prev) => new Set(prev).add(item.id));
     try {
-      await onBuyItem(item);
-      openItemModal(null);
+      const ok = await onBuyItem(item);
+      // Only dismiss on success — a failed purchase keeps the sheet open so the
+      // user can see the error and retry instead of a silent close.
+      if (ok) openItemModal(null);
     } finally {
       setBuyingIds((prev) => {
         const next = new Set(prev);

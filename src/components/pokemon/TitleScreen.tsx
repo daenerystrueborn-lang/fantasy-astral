@@ -261,6 +261,13 @@ export function TitleScreen({
                       <dd className="text-sm font-extrabold text-[var(--ink)] tabular-nums">
                         {save.dexCaught}
                         <span className="text-[var(--muted)] font-bold"> caught</span>
+                        {save.dexSeen > save.dexCaught && (
+                          <>
+                            <span className="text-[var(--muted)]"> · </span>
+                            {save.dexSeen}
+                            <span className="text-[var(--muted)] font-bold"> seen</span>
+                          </>
+                        )}
                       </dd>
                     </div>
                   </dl>

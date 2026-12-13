@@ -9,10 +9,12 @@ import {
   calculateDamage,
   createBattleMon,
   effectiveStat,
+  estimateDamage,
   hpPercent,
   resolveTurnOrder,
   rollCrit,
   rollHit,
+  STRUGGLE_MOVE,
   type BattleMon,
   type BattleSide,
   type MoveData,
@@ -192,6 +194,20 @@ function applyStages(
   }
 }
 
+/** Can this status actually land on the target, considering its typing? */
+function statusLands(status: NonNullable<MoveData['status']>, target: BattleMon): boolean {
+  if (status === 'burn' && target.types.includes('fire')) return false;
+  if (
+    (status === 'poison' || status === 'toxic') &&
+    (target.types.includes('poison') || target.types.includes('steel'))
+  ) {
+    return false;
+  }
+  if (status === 'paralysis' && target.types.includes('electric')) return false;
+  if (status === 'freeze' && target.types.includes('ice')) return false;
+  return true;
+}
+
 function tryInflictStatus(
   target: BattleMon,
   side: BattleSide,
@@ -201,16 +217,8 @@ function tryInflictStatus(
 ): void {
   if (!move.status) return;
   if (target.fainted || target.status !== 'none') return;
-  // Status types the target is immune to by typing.
-  if (move.status === 'burn' && target.types.includes('fire')) return;
-  if (
-    (move.status === 'poison' || move.status === 'toxic') &&
-    (target.types.includes('poison') || target.types.includes('steel'))
-  ) {
-    return;
-  }
-  if (move.status === 'paralysis' && target.types.includes('electric')) return;
-  if (move.status === 'freeze' && target.types.includes('ice')) return;
+  // Statuses the target is immune to by typing.
+  if (!statusLands(move.status, target)) return;
 
   const chance = move.statusChance ?? 100;
   if (rng() * 100 >= chance) return;
@@ -421,6 +429,24 @@ function performMove(params: {
 }
 
 /**
+ * Spend one PP on the move the actor picked (from the attacker's own copy of
+ * its move list, never the caller's objects) and hand back the move to use.
+ * A move that is already out of PP becomes Struggle, exactly as in the games.
+ */
+function consumeMovePP(attacker: BattleMon, chosen: MoveData): MoveData {
+  const slot = attacker.moves.find((m) => m.id === chosen.id);
+  const remaining = slot ? slot.pp : chosen.pp;
+  if (remaining <= 0) return { ...STRUGGLE_MOVE };
+  if (slot) {
+    slot.pp = remaining - 1;
+    return slot;
+  }
+  // Synthetic move that is not in this mon's list (e.g. the idle "Wait" turn
+  // after a failed catch): use it as-is without touching real PP.
+  return chosen;
+}
+
+/**
  * Resolve one full turn. Both mons chosen a move; priority and speed decide who
  * goes first. Returns the ordered events for the UI plus the resulting mons.
  */
@@ -465,7 +491,7 @@ export function resolveTurn(params: {
       attackerSide,
       defender,
       defenderSide,
-      move: actor.move === params.playerMove && isPlayer ? params.playerMove : actor.move,
+      move: consumeMovePP(attacker, actor.move),
       events,
       rng,
     });
@@ -495,6 +521,64 @@ export function resolveTurn(params: {
 /** Are both sides still able to fight? */
 export function battleContinues(player: BattleMon, foe: BattleMon): boolean {
   return !player.fainted && !foe.fainted;
+}
+
+/**
+ * Wild-enemy move AI. Scores every usable move by the damage it is expected
+ * to deal against this specific target (STAB and type matchups included),
+ * prefers knockouts, and occasionally reaches for a status move while the
+ * target is still healthy. A little noise keeps battles from replaying
+ * identically. Runs out of PP → Struggle.
+ */
+export function chooseFoeMove(
+  foe: BattleMon,
+  target: BattleMon,
+  rng: Rng = DEFAULT_RNG
+): MoveData {
+  const usable = foe.moves.filter((m) => m.pp > 0);
+  if (usable.length === 0) return { ...STRUGGLE_MOVE };
+
+  const damaging = usable.filter((m) => m.category !== 'status' && m.power > 0);
+
+  // ~15% chance to go for a status move when it would actually land.
+  const statusMove = usable.find(
+    (m) => m.status && target.status === 'none' && statusLands(m.status, target)
+  );
+  if (statusMove && damaging.length > 0 && rng() < 0.15) return statusMove;
+
+  if (damaging.length === 0) return usable[0];
+
+  let best = damaging[0];
+  let bestScore = -Infinity;
+  for (const move of damaging) {
+    const expected = estimateDamage({ attacker: foe, defender: target, move });
+    // Overkill is wasted power; score against the HP actually remaining.
+    const value = Math.min(expected, Math.max(1, target.hp));
+    const score = value * (0.9 + rng() * 0.2);
+    if (score > bestScore) {
+      bestScore = score;
+      best = move;
+    }
+  }
+  return best;
+}
+
+/**
+ * Escape attempt using the mainline formula: a faster Pokémon always gets
+ * away, otherwise the odds start near a coin flip at equal speed and improve
+ * by 30/256 for every failed try.
+ */
+export function attemptEscape(
+  player: BattleMon,
+  foe: BattleMon,
+  attempts: number,
+  rng: Rng = DEFAULT_RNG
+): boolean {
+  const playerSpe = effectiveStat(player, 'spe');
+  const foeSpe = effectiveStat(foe, 'spe');
+  if (playerSpe > foeSpe) return true;
+  const odds = Math.floor((playerSpe * 128) / Math.max(1, foeSpe)) + 30 * Math.max(0, attempts);
+  return rng() * 256 < odds;
 }
 
 /** Convenience re-export so screens only import from one module. */

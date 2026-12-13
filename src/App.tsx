@@ -95,6 +95,7 @@ import {
   loadWorldSnapshot,
   saveWorldSnapshot,
 } from './engine/worldSnapshot';
+import { getSeenDex, subscribeSeenDex } from './engine/pokemon/dexSeen';
 import {
   buildAppRouteUrl,
   getScreenKey,
@@ -221,7 +222,7 @@ const DESKTOP_NAV_ITEMS: {
 ];
 
 const MOBILE_NAV_ITEMS: {
-  id: 'home' | 'shop' | 'season' | 'guilds' | 'chat' | 'profile';
+  id: 'home' | 'shop' | 'season' | 'guilds' | 'pokemon' | 'chat' | 'profile';
   label: string;
   icon: GoldIconName;
 }[] = [
@@ -229,6 +230,7 @@ const MOBILE_NAV_ITEMS: {
   { id: 'shop', label: 'Shop', icon: 'cart' },
   { id: 'season', label: 'Season', icon: 'sparkle' },
   { id: 'guilds', label: 'Guilds', icon: 'castle' },
+  { id: 'pokemon', label: 'Dex', icon: 'target' },
   { id: 'chat', label: 'Chats', icon: 'chat' },
   { id: 'profile', label: 'Profile', icon: 'user' },
 ];
@@ -312,6 +314,8 @@ export default function App() {
   );
   const [pokemonBattleOpen, setPokemonBattleOpen] = useState(false);
   const [pokemonGameOpen, setPokemonGameOpen] = useState(false);
+  /** One-shot request: mount the game shell directly into story mode. */
+  const [pokemonStoryRequested, setPokemonStoryRequested] = useState(false);
   const [gameAutosaveSignal, setGameAutosaveSignal] = useState(0);
   const [profileSubTab, setProfileSubTab] = useState<ProfileSubTab>(
     initialRoute.profileSubTab ?? 'overview'
@@ -379,15 +383,24 @@ export default function App() {
     }
   });
   const unreadChatCount = totalUnreadChatCount(unreadChatByThread);
-  // Distinct species caught, used by the game shell's save card.
-  const countCaughtDex = (() => {
-    const seen = new Set<number>();
+  // Distinct species caught (dexId stacks in the account inventory), used by the
+  // game shell's save card and the Boxes panel.
+  const caughtMons = (() => {
+    const byDex = new Map<number, { dexId: number; name: string; qty: number }>();
     for (const stack of state.inventory) {
       const id = Number((stack as { dexId?: number }).dexId);
-      if (Number.isFinite(id) && id > 0) seen.add(id);
+      if (!Number.isFinite(id) || id <= 0) continue;
+      const existing = byDex.get(id);
+      if (existing) existing.qty += stack.qty;
+      else byDex.set(id, { dexId: id, name: stack.name, qty: stack.qty });
     }
-    return seen.size;
+    return Array.from(byDex.values()).sort((a, b) => a.dexId - b.dexId);
   })();
+  const countCaughtDex = caughtMons.length;
+  // Species the player has actually seen (dex opens + battles), persisted by
+  // the dexSeen engine — replaces the old fake where seen always equalled caught.
+  const [seenDexCount, setSeenDexCount] = useState(() => getSeenDex().length);
+  useEffect(() => subscribeSeenDex(() => setSeenDexCount(getSeenDex().length)), []);
   const [rawBotInventory, setRawBotInventory] = useState<InventoryStack[]>([]);
   const [adventureChestItems, setAdventureChestItems] = useState<InventoryStack[]>([]);
   const stateRef = useRef(state);
@@ -1405,7 +1418,7 @@ export default function App() {
     };
   }, [syncWorld]);
 
-  const syncPlayerOnly = useCallback(async () => {
+  const syncPlayerOnlyInner = useCallback(async () => {
     const url = state.settings.botApiUrl || DEFAULT_BOT_API_URL;
     const res = await syncBotPlayerOnly(url);
     if (res.quests) setQuests(res.quests);
@@ -1470,6 +1483,17 @@ export default function App() {
       }
     }
   }, [state.settings.botApiUrl]);
+
+  // Public wrapper: a refresh failure after a successful mutation must never
+  // reject — callers treat it as part of the action and would otherwise show a
+  // false error toast and revert state the server already accepted.
+  const syncPlayerOnly = useCallback(async () => {
+    try {
+      await syncPlayerOnlyInner();
+    } catch {
+      // Quiet: the next full sync will pick the data up.
+    }
+  }, [syncPlayerOnlyInner]);
 
   useEffect(() => {
     syncWorld().catch(() => {});
@@ -1536,12 +1560,17 @@ export default function App() {
     navigateToRoute({ tab: 'profile', profileSubTab: 'style' });
   };
 
-  const handleBuyItem = async (item: ShopEntry) => {
+  const handleBuyItem = async (item: ShopEntry): Promise<boolean> => {
     if (!state.signedIn) {
       handleNavigate('login');
-      return;
+      return false;
     }
-    const prevState = state;
+    // Snapshot only the fields the optimistic purchase touches; on failure we
+    // restore those, never the whole state object (a full restore used to wipe
+    // unrelated updates — chat, syncs, notifications — that landed meanwhile).
+    const prevSolars = state.solars;
+    const prevGems = state.gems;
+    const prevInventory = state.inventory;
     setState((prev) => applyOptimisticPurchase(prev, item));
     try {
       const res = await buyBotShopItem(state.settings.botApiUrl, item.id, 1);
@@ -1561,9 +1590,16 @@ export default function App() {
         actionLabel: item.slot ? 'View Armor Set' : undefined,
         onAction: item.slot ? () => handleNavigate('profile') : undefined,
       });
+      return true;
     } catch (err) {
-      setState(prevState);
+      setState((prev) => ({
+        ...prev,
+        solars: prevSolars,
+        gems: prevGems,
+        inventory: prevInventory,
+      }));
       showToast(err instanceof Error ? err.message : 'Purchase failed.');
+      return false;
     }
   };
 
@@ -2153,6 +2189,8 @@ export default function App() {
             onOpenPlayer={(uid) => handleOpenPlayer(uid)}
             onOpenPremium={handleOpenPremium}
             onOpenLogin={() => handleNavigate('login')}
+            worldReady={initialWorldDone}
+            onRetryWorld={() => void syncWorld(undefined, true)}
           />
         )}
         {tab === 'shop' && (
@@ -2226,12 +2264,18 @@ export default function App() {
             trainerName={state.settings.name || 'Trainer'}
             level={state.level}
             dexCaught={countCaughtDex}
-            dexSeen={pokemonRegions.length > 0 ? countCaughtDex : 0}
+            dexSeen={seenDexCount}
             autosaveSignal={gameAutosaveSignal}
+            startInStory={pokemonStoryRequested}
+            caughtMons={caughtMons}
             onToast={showToast}
-            onExit={() => setPokemonGameOpen(false)}
+            onExit={() => {
+              setPokemonGameOpen(false);
+              setPokemonStoryRequested(false);
+            }}
             onOpenTab={(nextTab) => {
               setPokemonGameOpen(false);
+              setPokemonStoryRequested(false);
               handleNavigate(nextTab);
             }}
           />
@@ -2272,6 +2316,10 @@ export default function App() {
             onRequireLogin={() => handleNavigate('login')}
             onStartBattle={() => setPokemonBattleOpen(true)}
             onOpenGame={() => setPokemonGameOpen(true)}
+            onOpenStory={() => {
+              setPokemonStoryRequested(true);
+              setPokemonGameOpen(true);
+            }}
             onBack={handleBack}
           />
         )}

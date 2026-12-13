@@ -10,6 +10,7 @@
 import type { GoldIconName } from '../../components/Icons';
 
 export type MenuSectionId =
+  | 'story'
   | 'pokedex'
   | 'party'
   | 'bag'
@@ -33,11 +34,16 @@ export interface MenuSection {
   shortcut?: string;
   /** Where the row takes you when the app has a screen for it. */
   tab?: 'pokemon' | 'profile' | 'chat' | 'guilds' | 'ranks' | 'shop';
-  /** Section is not implemented yet; show a preview state instead. */
-  preview?: boolean;
 }
 
 export const MENU_SECTIONS: MenuSection[] = [
+  {
+    id: 'story',
+    label: 'Story',
+    hint: 'The Sinnoh journey: rivals, gym badges and the League.',
+    icon: 'swords',
+    shortcut: 'Y',
+  },
   {
     id: 'pokedex',
     label: 'Pokédex',
@@ -73,18 +79,16 @@ export const MENU_SECTIONS: MenuSection[] = [
   {
     id: 'map',
     label: 'Map',
-    hint: 'Region map with fast travel and gym pins.',
+    hint: 'The Sinnoh overworld — towns, routes and gym badges.',
     icon: 'map',
     shortcut: 'M',
-    preview: true,
   },
   {
     id: 'boxes',
     label: 'Boxes',
-    hint: 'PC storage: drag, multi-select and search.',
+    hint: 'PC storage: your journey party and caught Pokémon.',
     icon: 'pc',
     shortcut: 'X',
-    preview: true,
   },
   {
     id: 'save',
@@ -111,10 +115,9 @@ export const MENU_SECTIONS: MenuSection[] = [
   {
     id: 'journal',
     label: 'Journal',
-    hint: 'Story goals and side objectives still open.',
+    hint: 'Story goals, cleared chapters and badges earned.',
     icon: 'book',
     shortcut: 'J',
-    preview: true,
   },
 ];
 

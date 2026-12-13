@@ -24,7 +24,7 @@ export default defineConfig(() => {
           name: 'Astral Fantasy',
           short_name: 'Astral',
           description:
-            'Astral Fantasy companion app for Season Passes, Pokemon League, Shop, and synced Hunter profiles.',
+            'Astral Fantasy — Season Passes, Pokemon League, Shop, guilds and synced Hunter profiles.',
           theme_color: '#000000',
           background_color: '#000000',
           display: 'standalone',
