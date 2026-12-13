@@ -3,6 +3,7 @@ import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { testFirestoreConnection } from './services/firebaseClient.ts';
 import { registerNotificationServiceWorker } from './services/notificationService.ts';
+import { startForceSWUpdate } from './engine/swUpdate.ts';
 import './index.css';
 
 const DECORATIVE_FONTS_URL =
@@ -34,4 +35,30 @@ scheduleIdleTask(() => {
   }
   void testFirestoreConnection();
   void registerNotificationServiceWorker();
+
+  // Force auto-update: keep checking for freshly deployed builds while this
+  // tab stays open (interval + tab focus + reconnect). vite-plugin-pwa's
+  // autoUpdate mode installs the new worker and reloads the page for us —
+  // this just makes sure an open tab actually FINDS the new build.
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    startForceSWUpdate({
+      getRegistration: async () =>
+        (await navigator.serviceWorker.getRegistration('/')) ??
+        (await registerNotificationServiceWorker()),
+      setInterval: (cb, ms) => window.setInterval(cb, ms),
+      clearInterval: (id) => window.clearInterval(id as number),
+      addVisibilityListener: (cb) => {
+        const handler = () => cb();
+        document.addEventListener('visibilitychange', handler);
+        return () => document.removeEventListener('visibilitychange', handler);
+      },
+      addOnlineListener: (cb) => {
+        const handler = () => cb();
+        window.addEventListener('online', handler);
+        return () => window.removeEventListener('online', handler);
+      },
+      delay: (cb, ms) => window.setTimeout(cb, ms),
+      clearTimeout: (id) => window.clearTimeout(id as number),
+    });
+  }
 }, 400);
